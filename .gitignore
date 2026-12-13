@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+build/
+.DS_Store
+._*
+weights/
+*.sph
+eval_results/
+.open_asr_leaderboard_ref/
+.venv/
+venv/

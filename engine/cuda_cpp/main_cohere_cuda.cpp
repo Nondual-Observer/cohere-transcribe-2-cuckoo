@@ -1,0 +1,246 @@
+/*
+ * main_cohere_cuda.cpp - Zero-Python C++17 / CUDA CLI for Cohere Transcribe 2.0 Cuckoo (SPH3V30 v3)
+ * =================================================================================================
+ * Usage:
+ *   cuckoo_cohere_cuda --self-test [--device N]
+ *   cuckoo_cohere_cuda -m <model.sph> -w <16k_mono.wav> [-l auto|en|de|...]
+ *                      [--mode clean|verbatim] [--no-pnc] [--max-tokens N]
+ *                      [--out text.txt] [--json out.json]
+ */
+
+#include "cuckoo_cohere_api.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <fstream>
+#include <string>
+#include <vector>
+
+static void print_usage(const char *prog) {
+    std::fprintf(stderr,
+                 "Usage: %s --self-test [--device N] | -m/--sph <model.sph> -w/--audio <16k_mono.wav> "
+                 "[-l/--lang auto|ar|de|el|en|es|fr|it|ja|ko|nl|pl|pt|vi|zh] "
+                 "[--mode clean|verbatim] [--no-pnc] [--max-tokens N] [--device N] "
+                 "[--out file] [--json file]\n",
+                 prog);
+}
+
+static uint16_t rd_u16(const uint8_t *p) { return uint16_t(p[0]) | (uint16_t(p[1]) << 8); }
+static uint32_t rd_u32(const uint8_t *p) {
+    return uint32_t(p[0]) | (uint32_t(p[1]) << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
+}
+
+static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out, std::string &err) {
+    std::ifstream ifs(path, std::ios::binary | std::ios::ate);
+    if (!ifs) { err = "Cannot open WAV: " + path; return false; }
+    size_t sz = size_t(ifs.tellg());
+    if (sz < 44) { err = "WAV file too small: " + path; return false; }
+    std::vector<uint8_t> buf(sz);
+    ifs.seekg(0);
+    ifs.read(reinterpret_cast<char *>(buf.data()), std::streamsize(sz));
+    if (std::memcmp(buf.data(), "RIFF", 4) != 0 || std::memcmp(buf.data() + 8, "WAVE", 4) != 0) {
+        err = "Not a RIFF/WAVE file (convert mp3/m4a/flac via ffmpeg or use run_cohere.py): " + path;
+        return false;
+    }
+    uint16_t fmt = 0, ch = 0, bits = 0;
+    uint32_t sr = 0;
+    const uint8_t *data_ptr = nullptr;
+    uint32_t data_sz = 0;
+    size_t pos = 12;
+    while (pos + 8 <= sz) {
+        uint32_t csz = rd_u32(buf.data() + pos + 4);
+        if (pos + 8 + csz > sz) break;
+        if (std::memcmp(buf.data() + pos, "fmt ", 4) == 0 && csz >= 16) {
+            fmt = rd_u16(buf.data() + pos + 8);
+            ch = rd_u16(buf.data() + pos + 10);
+            sr = rd_u32(buf.data() + pos + 12);
+            bits = rd_u16(buf.data() + pos + 22);
+            if (fmt == 0xFFFE && csz >= 26) fmt = rd_u16(buf.data() + pos + 8 + 24);
+        } else if (std::memcmp(buf.data() + pos, "data", 4) == 0) {
+            data_ptr = buf.data() + pos + 8;
+            data_sz = csz;
+        }
+        pos += 8 + ((csz + 1) & ~1U);
+    }
+    if (!data_ptr || ch == 0 || sr == 0 || (fmt != 1 && fmt != 3)) {
+        err = "Unsupported WAV format (expected PCM16/PCM24/PCM32 or IEEE float32)";
+        return false;
+    }
+    size_t bps = bits / 8;
+    if (bps == 0) { err = "Invalid WAV bit depth"; return false; }
+    size_t frames = data_sz / (bps * ch);
+    std::vector<float> mono(frames, 0.0f);
+    for (size_t i = 0; i < frames; ++i) {
+        double acc = 0.0;
+        for (uint16_t c = 0; c < ch; ++c) {
+            const uint8_t *s = data_ptr + (i * ch + c) * bps;
+            if (fmt == 3 && bits == 32) {
+                float v = 0.0f;
+                std::memcpy(&v, s, 4);
+                acc += double(v);
+            } else if (fmt == 1 && bits == 16) {
+                int16_t v = int16_t(rd_u16(s));
+                acc += double(v) / 32768.0;
+            } else if (fmt == 1 && bits == 24) {
+                int32_t v = (int32_t(s[0]) | (int32_t(s[1]) << 8) | (int32_t(s[2]) << 16));
+                if (v & 0x800000) v |= ~0xFFFFFF;
+                acc += double(v) / 8388608.0;
+            } else if (fmt == 1 && bits == 32) {
+                int32_t v = int32_t(rd_u32(s));
+                acc += double(v) / 2147483648.0;
+            }
+        }
+        mono[i] = float(acc / double(ch));
+    }
+    if (sr == 16000) {
+        out = std::move(mono);
+        return true;
+    }
+    size_t out_n = std::max<size_t>(1, size_t(std::llround(double(frames) * 16000.0 / double(sr))));
+    out.resize(out_n);
+    const double ratio = double(sr) / 16000.0;
+    const double cutoff = std::min(1.0, 16000.0 / double(sr));
+    const int taps = 16;
+    for (size_t i = 0; i < out_n; ++i) {
+        double src = double(i) * ratio;
+        int64_t center = int64_t(std::floor(src));
+        double sum = 0.0, wsum = 0.0;
+        for (int k = -taps + 1; k <= taps; ++k) {
+            int64_t idx = std::clamp<int64_t>(center + k, 0, int64_t(frames) - 1);
+            double x = (double(center + k) - src) * cutoff;
+            double sinc = (std::abs(x) < 1e-9) ? 1.0 : std::sin(3.14159265358979323846 * x) / (3.14159265358979323846 * x);
+            double win = 0.5 * (1.0 + std::cos(3.14159265358979323846 * (double(center + k) - src) / double(taps)));
+            double w = sinc * win * cutoff;
+            sum += double(mono[size_t(idx)]) * w;
+            wsum += w;
+        }
+        out[i] = float(wsum != 0.0 ? (sum / wsum) : 0.0);
+    }
+    return true;
+}
+
+static bool write_file(const std::string &path, const std::string &data, std::string &err) {
+    std::ofstream ofs(path, std::ios::binary);
+    if (!ofs) { err = "Failed to open output file: " + path; return false; }
+    ofs.write(data.data(), std::streamsize(data.size()));
+    if (!ofs) { err = "Failed writing output file: " + path; return false; }
+    return true;
+}
+
+int main(int argc, char **argv) {
+    std::string sph_path, wav_path, lang = "auto", mode = "clean";
+    std::string out_path, json_path;
+    int device_id = 0;
+    int max_tokens = 512;
+    bool pnc = true;
+    bool do_test = false;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string a = argv[i];
+        auto need = [&](int k = 1) { return i + k < argc; };
+        if (a == "-h" || a == "--help") { print_usage(argv[0]); return 0; }
+        else if (a == "--self-test") do_test = true;
+        else if ((a == "-m" || a == "--sph") && need()) sph_path = argv[++i];
+        else if ((a == "-w" || a == "--wav" || a == "--audio") && need()) wav_path = argv[++i];
+        else if ((a == "-l" || a == "--lang") && need()) lang = argv[++i];
+        else if (a == "--mode" && need()) mode = argv[++i];
+        else if (a == "--no-pnc") pnc = false;
+        else if ((a == "-d" || a == "--device") && need()) {
+            std::string dv = argv[++i];
+            if (dv.rfind("cuda:", 0) == 0) dv = dv.substr(5);
+            if (dv != "cuda" && dv != "auto") device_id = std::atoi(dv.c_str());
+        } else if (a == "--max-tokens" && need()) max_tokens = std::atoi(argv[++i]);
+        else if (a == "--out" && need()) out_path = argv[++i];
+        else if (a == "--json" && need()) json_path = argv[++i];
+        else {
+            std::fprintf(stderr, "[ERROR] Unknown or incomplete option: %s\n", a.c_str());
+            print_usage(argv[0]);
+            return 1;
+        }
+    }
+
+    if (do_test) {
+        char rep[1024] = {};
+        int rc = cuckoo_cohere_cuda_self_test(device_id, rep, sizeof(rep));
+        std::printf("%s\n", rep);
+        return rc;
+    }
+
+    if (max_tokens < 1 || (mode != "clean" && mode != "verbatim") || sph_path.empty() || wav_path.empty()) {
+        print_usage(argv[0]);
+        return 1;
+    }
+
+    std::vector<float> pcm;
+    std::string werr;
+    if (!load_wav_16k_mono(wav_path, pcm, werr)) {
+        std::fprintf(stderr, "[ERROR] %s\n", werr.c_str());
+        return 1;
+    }
+
+    void *handle = nullptr;
+    char err_buf[1024] = {};
+    if (cuckoo_cohere_cuda_create(sph_path.c_str(), device_id, &handle, err_buf, sizeof(err_buf)) != 0) {
+        std::fprintf(stderr, "[ERROR] %s\n", err_buf);
+        return 1;
+    }
+
+    double load_s = 0.0, weights_gib = 0.0, peak_gib = 0.0;
+    cuckoo_cohere_cuda_get_stats(handle, &load_s, &weights_gib, &peak_gib);
+
+    char *json_ptr = nullptr;
+    int rc = cuckoo_cohere_cuda_transcribe_pcm_json(
+        handle, pcm.data(), pcm.size(),
+        lang.c_str(), mode.c_str(), int(pnc), max_tokens,
+        &json_ptr, err_buf, sizeof(err_buf));
+    if (rc != 0 || !json_ptr) {
+        std::fprintf(stderr, "[ERROR] %s\n", err_buf);
+        cuckoo_cohere_cuda_destroy(handle);
+        return 1;
+    }
+
+    std::string js(json_ptr);
+    cuckoo_cohere_cuda_free_str(json_ptr);
+    cuckoo_cohere_cuda_destroy(handle);
+
+    std::fprintf(stderr, "[CUDA] load=%.2fs | weights=%.3f GiB | peak_alloc=%.3f GiB\n",
+                 load_s, weights_gib, peak_gib);
+    std::printf("%s\n", js.c_str());
+
+    if (!json_path.empty()) {
+        std::string ferr;
+        if (!write_file(json_path, js + "\n", ferr)) {
+            std::fprintf(stderr, "[ERROR] %s\n", ferr.c_str());
+            return 1;
+        }
+    }
+    if (!out_path.empty()) {
+        // Extract JSON "text" value cleanly
+        std::string text;
+        size_t kpos = js.find("\"text\":\"");
+        if (kpos != std::string::npos) {
+            size_t p = kpos + 8;
+            while (p < js.size() && js[p] != '"') {
+                if (js[p] == '\\' && p + 1 < js.size()) {
+                    char c = js[++p];
+                    if (c == 'n') text.push_back('\n');
+                    else if (c == 't') text.push_back('\t');
+                    else text.push_back(c);
+                } else {
+                    text.push_back(js[p]);
+                }
+                ++p;
+            }
+        }
+        std::string ferr;
+        if (!write_file(out_path, text + "\n", ferr)) {
+            std::fprintf(stderr, "[ERROR] %s\n", ferr.c_str());
+            return 1;
+        }
+    }
+    return 0;
+}
