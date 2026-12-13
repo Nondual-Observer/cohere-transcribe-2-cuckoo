@@ -25,8 +25,9 @@ We evaluated three model variants across three hardware environments: NVIDIA Tes
 **Summary of verified results:**
 
 1. **Memory reduction across GPU and CPU.** On NVIDIA Tesla T4, native CUDA C++17 lowers 2.15B peak VRAM 3.48x from 4.89 GB down to 1.41 GB. On Apple M1 Max against official transformers 5.27 PyTorch MPS, peak GPU memory drops 3.33x for 2.15B (5.17 GB to 1.55 GB) and 3.24x for Nano (1.85 GB to 0.57 GB). On pure C++17 CPU without Python, peak host RAM drops 3.62x for 2.15B (5.02 GB to 1.39 GB) and 3.21x for Nano (1.58 GB to 0.49 GB).
-2. **Speedup and near-instant startup.** On Tesla T4, native CUDA C++17 runs 3.33x faster than 16-bit (49.7x vs. 14.9x real-time) and loads 39x faster. On Apple M1 Max GPU, Cuckoo MLX outperforms 16-bit FP16 by 2.05x for 2.15B and by 2.81x for Nano, and runs over 4x faster than default BF16. On pure CPU C++17, Cuckoo runs 2.55x faster for 2.15B and 2.30x faster for Nano on 8 threads, with Nano exceeding live speech on a single core.
-3. **Full Open ASR parity and conversational lead.** Across all 7 public splits of Open ASR Leaderboard v1.18.2 (69,884 clips, 154.6 hours, zero ceiling cutoffs), data-free Cuckoo 2.15B matches the 16-bit original at 4.40% vs. 4.39% average WER (+0.01 pp), winning 3 of 7 splits and tying 100-hour SPGISpeech at 1.98%. Across 3 open conversational and accented English corpora (425 recordings, 15,367 words), Cuckoo 2.15B lowers average WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops).
+2. **GPU speedup and near-instant startup.** On Tesla T4, native CUDA C++17 runs 3.33x faster than 16-bit (49.7x vs. 14.9x real-time) and loads 39x faster. On Apple M1 Max GPU, Cuckoo MLX beats official PyTorch MPS FP16 by 2.05x for 2.15B and by 2.81x for Nano, and runs over 4x faster than default BF16.
+3. **Pure CPU speedup without GPU or Python.** On Apple M1 Max CPU against official PyTorch BF16, the standalone C++17 NEON/AVX2 engine runs 3.26x faster for 2.15B on 8 threads, 2.49x faster for Nano on 8 threads, and 2.14x faster for Nano on a single core.
+4. **Full Open ASR parity and conversational lead.** Across all 7 public splits of Open ASR Leaderboard v1.18.2 (69,884 clips, 154.6 hours, zero ceiling cutoffs), data-free Cuckoo 2.15B matches the 16-bit original at 4.40% vs. 4.39% average WER (+0.01 pp), winning 3 of 7 splits and tying 100-hour SPGISpeech at 1.98%. Across 3 open conversational and accented English corpora (425 recordings, 15,367 words), Cuckoo 2.15B lowers average WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops).
 
 ---
 
@@ -142,11 +143,11 @@ On NVIDIA Tesla T4, native CUDA C++17 cuts 2.15B peak VRAM 3.48x from 4.89 GB (1
 | Apple M1 Max GPU (Official PyTorch MPS BF16) | Official 16-bit Nano | 0.91 GB | 0.79 s | 1.85 GB GPU | 27.0x |
 | Apple M1 Max GPU (MLX Metal) | **Cuckoo Nano** | **0.29 GB** | **0.15 s** | **0.57 GB GPU** | **108.6x** |
 | Apple M1 Max CPU (Official PyTorch BF16, 8t) | Official 16-bit 2.15B | 4.30 GB | 0.67 s | 5.02 GB RAM | 0.66x |
-| Apple M1 Max CPU (Pure C++17, 8t) | **Cuckoo 2.15B** | **1.15 GB** | **1.05 s** | **1.39 GB RAM** | **1.68x** |
+| Apple M1 Max CPU (Pure C++17, 8t) | **Cuckoo 2.15B** | **1.15 GB** | **1.05 s** | **1.39 GB RAM** | **2.15x** |
 | Apple M1 Max CPU (Official PyTorch BF16, 8t) | Official 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB RAM | 3.05x |
-| Apple M1 Max CPU (Pure C++17, 8t) | **Cuckoo Nano** | **0.29 GB** | **0.12 s** | **0.49 GB RAM** | **7.01x** |
+| Apple M1 Max CPU (Pure C++17, 8t) | **Cuckoo Nano** | **0.29 GB** | **0.12 s** | **0.49 GB RAM** | **7.59x** |
 | Apple M1 Max CPU (Official PyTorch BF16, 1t) | Official 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB RAM | 1.73x |
-| Apple M1 Max CPU (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.09 s** | **0.49 GB RAM** | **1.34x** |
+| Apple M1 Max CPU (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.09 s** | **0.49 GB RAM** | **3.70x** |
 
 *Note: All official baselines were measured with Hugging Face transformers 5.27.1 and PyTorch 2.15.0 on the exact same 35.7 s official English clips (71.4 s on T4). By default `from_pretrained` in transformers 5.27 loads checkpoint-native BF16; forcing FP32 on Apple M1 Max CPU unlocks Apple AMX BLAS (2.99x for 2.15B, 8.79x for Nano) at the cost of 13.56 GB and 3.51 GB RAM (9.8x and 7.2x more memory than Cuckoo C++17).*
 
