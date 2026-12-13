@@ -1,51 +1,202 @@
 {
-  "files_sha256": {
-    ".gitignore": "865300b5d46713ba3b3c876bf88d95faae5c1ed0f2934d24bcab1c7cc7f73c8f",
-    "CITATION.cff": "b05ca84d047f7913672049ac555be05bd6174b3a7833f20996248ae1286dad41",
-    "CMakeLists.txt": "5947d2b42f7006d8ad9e4b1883af18ce937ddea71f301da77d732b8cf3f8144e",
-    "DATASETS_AND_LICENSES.md": "f5dbe45870baa62d0004f9afd70b4bf96b38f826a8823d95e0533f9f3d145db7",
-    "LICENSE": "4f6aec577d064e5e750a185d5b86d12525c2beef9ad0cc51a0b9613a6c60f766",
-    "README.md": "4d7db3f0e84ac99563971bb36d5161907e72254cfaab5bb4b3befc829560f014",
-    "README_RU.md": "e1c4cef6ca2f148ef3e7d4f610a0dd8406da9a2edc03a7664697ff615ef205e5",
-    "article/ARTICLE_EN.md": "0fabc487fc2fd409fa040c0af92b6511693a76cbc491047a7db9d289bebaa008",
-    "article/ARTICLE_RU.md": "4793a0b939912258f1a46d8436f4b90bb5a8276cf9019b0dfbf0cf5b7349fd08",
-    "cards/card_cohere_cuckoo_01_specs_en.png": "850879e790e5f67ab4836e84fe1cb73866bc03bca1d697d0e2a020fe76f1f177",
-    "cards/card_cohere_cuckoo_01_specs_ru.png": "d6ca8ac5f46e195055733774cafc3c417f28751d9887d4b23cced780fca99739",
-    "cards/card_cohere_cuckoo_01b_specs_nano_en.png": "7665e9a69bca9edbc1f1a04bb287b21f9f8dc43c3f363fb1b9fafbe72a2f9be0",
-    "cards/card_cohere_cuckoo_01b_specs_nano_ru.png": "05a014cef327d4918b20976aaeca0eb89fa9776896fde3fefc1e6871a7bb895e",
-    "cards/card_cohere_cuckoo_02_memory_en.png": "84694d463dbdfd18040bb8a39dd7550a72ea411a0c98b57859178e0dbe13014e",
-    "cards/card_cohere_cuckoo_02_memory_ru.png": "0849c242221c98cc1d1c37fab4dd63f2be94e583e20b65d207f523258f2edb0d",
-    "cards/card_cohere_cuckoo_03_speed_en.png": "8dca2b259f035274c9d5aa60d8546089cdf93775f5c1e55c4114fa4a891f2622",
-    "cards/card_cohere_cuckoo_03_speed_ru.png": "5a1754e22381259a16272b241ac534f6a885f5da295334f2cdca25fc138b1bd2",
-    "cards/card_cohere_cuckoo_04_open_asr_en.png": "58e9b410bca4d734875e872c6af93ed1ce34fcea5548778cac44b38c78308a2f",
-    "cards/card_cohere_cuckoo_04_open_asr_ru.png": "05ff1f68edf5e296d3067782f4df1b77db3b2ee9e15c19903f590e02bc6bead0",
-    "cards/card_cohere_cuckoo_04b_open_asr_nano_en.png": "a7314be1df32e596f5dc2c910e92e8663acd2d6cb6202682438d218d28e6f26e",
-    "cards/card_cohere_cuckoo_04b_open_asr_nano_ru.png": "877e65d2a96465984301a84b7db50852539a570cb041586bc069500e2c53acc6",
-    "cards/card_cohere_cuckoo_05_conversational_en.png": "f44a68a203addc768f39a2865114266e1ea46c7c340007b929f41c958efc18b0",
-    "cards/card_cohere_cuckoo_05_conversational_ru.png": "0a401a02949e5112acf9a239b2fdb6223040a4cb52f03c0f31eb11eed965092b",
-    "cards/card_cohere_cuckoo_05b_conversational_nano_en.png": "ca942bfb3ffe800eba9a8ac417f2c4dfc039565d9c79687d388750a4a99e8e64",
-    "cards/card_cohere_cuckoo_05b_conversational_nano_ru.png": "9483c9a72ab2fb62f6e433500b72b9eaa37478a804f8bcc0f85b3c357ec100ad",
-    "cards/card_cohere_cuckoo_06_cpu_memory_en.png": "e0006e43e50a7485ffea561c6dc0d7c9296d232106a3e45408cbf2c7cc45da1d",
-    "cards/card_cohere_cuckoo_06_cpu_memory_ru.png": "94e75459c6a74ac83b9f60bea9d98d8b02369e4f9bcf0e374094663dcd1f3f18",
-    "cards/card_cohere_cuckoo_07_cpu_speed_en.png": "f9657b4cd6be3dfab258a888adfaad1da3088636dc107cfdfa5f8df189ee46eb",
-    "cards/card_cohere_cuckoo_07_cpu_speed_ru.png": "aa4d38a98d016506a40235cc23c4b741ddfa422f61c170dceea4fd8abbfb35f6",
-    "converter/convert_cohere_transcribe_2_to_sph.py": "7353fe7e103b290a763b8a4e0426df76785b5e83761f43d4bc0ba1a243ba6d8d",
-    "docs/SPH_V30_COHERE_SPEC.md": "9e9677f2f19e7ce9b2222ca2a2d6b2152d828bee670d2be979a761fa11e84f0d",
-    "engine/cpu_cpp/cuckoo_cohere_cpu.cpp": "814e36ad2bff5b0878ba2ee28dc4cfd4d7adae72bd7d41f7c0c546bf346a0b0a",
-    "engine/cuda_cpp/cuckoo_cohere_api.h": "faf410d7f41957506a4bc532b7f5f13112634c1d64fbba3d325b8f9a333e498d",
-    "engine/cuda_cpp/cuckoo_cohere_cuda.cu": "3af970eed9ffa5370c4a5ab5e804375245a28975386befc717e45adc7c1ea010",
-    "engine/cuda_cpp/cuckoo_cohere_cuda_cpp.py": "1ddf0ad60358117fdd92dd11b135b688f5c10a413dfbf46bade9b4b677924c41",
-    "engine/cuda_cpp/main_cohere_cuda.cpp": "67ae49f9d750b490329c6591c1b22c93645d18d62239b7f919ab01c8ca1789a8",
-    "engine/metal_mlx/cuckoo_cohere_mlx.py": "56aa77a5e1aabdabdfa8a95a85d84aa896a0f5b66455f6ee803487971140da2a",
-    "engine/vad.py": "f2f230a83c6b84e11abdfb500eea18a368f648825a7b2ede90c455ed55ab735a",
-    "eval.py": "b77a22f6dd445d4cb4ffd33d193d7a5c03d59a1e5389efe28632471f72883e95",
-    "requirements-cuda.txt": "04507b7c62d0d8881b10e454b2c2353e67ced63136aad0847fa72ff8952c2f20",
-    "requirements-eval.txt": "d403b85b8f2acede11f82ed017a1353a4ea79aa3b192749ff5f52ae17d49f231",
-    "requirements-mlx.txt": "f4ae565b3e2c8aaa75f201d69201931a008b57878249c25982ec7a4e1d6e9341",
-    "run_cohere.py": "c7d8f197868f66fac8d3520fa7f7a2fdcf99df7b4afa4b32dee666e2bf289838",
-    "server_cohere.py": "0c01dd20e64f59fb62426d54ba051a29a649d3f5d5e29e5cb591437876c2ebc5",
-    "tests/test_cohere_cuckoo.py": "05e29d3af9542a329695820399619b7b7e14c371bc393e899f7b10b309017778",
-    "verification/METRICS_CERTIFICATE.json": "8ad837d230bca4987c03db4600578a392337d8afde109b5b202cff674ac3722a",
-    "verification/verify_repo_integrity.py": "4ff686dd5255d95e44319d58db179df7cf9156fcd9a5700d5e4dfaaab370041c"
+  "schema": "cuckoo_sha256_manifest_v1",
+  "file_count": 49,
+  "files": {
+    ".gitignore": {
+      "sha256": "865300b5d46713ba3b3c876bf88d95faae5c1ed0f2934d24bcab1c7cc7f73c8f",
+      "size_bytes": 113
+    },
+    "CITATION.cff": {
+      "sha256": "b05ca84d047f7913672049ac555be05bd6174b3a7833f20996248ae1286dad41",
+      "size_bytes": 616
+    },
+    "CMakeLists.txt": {
+      "sha256": "5947d2b42f7006d8ad9e4b1883af18ce937ddea71f301da77d732b8cf3f8144e",
+      "size_bytes": 3262
+    },
+    "DATASETS_AND_LICENSES.md": {
+      "sha256": "f5dbe45870baa62d0004f9afd70b4bf96b38f826a8823d95e0533f9f3d145db7",
+      "size_bytes": 2020
+    },
+    "LICENSE": {
+      "sha256": "4f6aec577d064e5e750a185d5b86d12525c2beef9ad0cc51a0b9613a6c60f766",
+      "size_bytes": 3896
+    },
+    "README.md": {
+      "sha256": "441513283112b597a56202efd040893543ae7eb4f00965fff1647f2fcfca003a",
+      "size_bytes": 14895
+    },
+    "README_RU.md": {
+      "sha256": "32c677c9d11cbcb138fe6699daa8a8f9163aea7f293dc354c04d0401ffe0fc97",
+      "size_bytes": 19284
+    },
+    "article/ARTICLE_EN.md": {
+      "sha256": "e062614e5bde859bef2224dbcc3c98b3eb59829df71f4115689220e412587526",
+      "size_bytes": 22355
+    },
+    "article/ARTICLE_RU.md": {
+      "sha256": "74f50f29982a431f105299f1e52bbcd087bef88dba64b389fb54193e18c310c2",
+      "size_bytes": 31619
+    },
+    "cards/card_cohere_cuckoo_01_specs_en.png": {
+      "sha256": "59b122e732cbb2d599537dd70b515d308adaaf9fd145418565b4bcc0890f7185",
+      "size_bytes": 125950
+    },
+    "cards/card_cohere_cuckoo_01_specs_ru.png": {
+      "sha256": "61d863e2a68ee4cff43ae43de902dffab82eef3e3eddd5615ec9f5b6b5e7191f",
+      "size_bytes": 124563
+    },
+    "cards/card_cohere_cuckoo_01b_specs_nano_en.png": {
+      "sha256": "863925250e00063cd458661c2e7d8a6bb4a55ca9672d8bc987055d76e9c01f02",
+      "size_bytes": 128516
+    },
+    "cards/card_cohere_cuckoo_01b_specs_nano_ru.png": {
+      "sha256": "424b7b4b95428ec94ccc3ee716839401f5e9682d2918ba9eacf4a1373a4f43be",
+      "size_bytes": 126073
+    },
+    "cards/card_cohere_cuckoo_02_memory_en.png": {
+      "sha256": "79bdd71e212a11fa4b7c6c10f2b1d251601722b300bc0aec017533e50d450a12",
+      "size_bytes": 67874
+    },
+    "cards/card_cohere_cuckoo_02_memory_ru.png": {
+      "sha256": "7b81db055e342e929db5f0adbd3877453e93f77fad5e10163a8125de5de3184d",
+      "size_bytes": 67214
+    },
+    "cards/card_cohere_cuckoo_02b_memory_nano_en.png": {
+      "sha256": "efd1ab59021288c83451b2a973e904d27eef537eb8b26cf9059a4880c5ce6875",
+      "size_bytes": 69268
+    },
+    "cards/card_cohere_cuckoo_02b_memory_nano_ru.png": {
+      "sha256": "4070021c3d4fac9dcf3295851b838e072a694f812df4109fe15ac53e16b056db",
+      "size_bytes": 68501
+    },
+    "cards/card_cohere_cuckoo_03_speed_gpu_en.png": {
+      "sha256": "01e1f2a4fc8a871094300ba99320188a5b39ea0bf8e4a0afe186e089a417228e",
+      "size_bytes": 57939
+    },
+    "cards/card_cohere_cuckoo_03_speed_gpu_ru.png": {
+      "sha256": "185e2c8d95b0bd2b97ed3b15fde0c72baf9df62912dbcd378fd5edc4a04aa066",
+      "size_bytes": 62409
+    },
+    "cards/card_cohere_cuckoo_03b_speed_cpu_en.png": {
+      "sha256": "7c4ca47cfaa8016fe32532844afa573ea65b45ca3b526fe661533397c8e81b4f",
+      "size_bytes": 57208
+    },
+    "cards/card_cohere_cuckoo_03b_speed_cpu_ru.png": {
+      "sha256": "cfbe4e7c894bf99316076938bd0762cc34d72fee3ec3fa13c26da7470591fb5c",
+      "size_bytes": 60181
+    },
+    "cards/card_cohere_cuckoo_03c_speed_gpu_nano_en.png": {
+      "sha256": "cf32e5133812d4557911011865f788a854e7d04505ce89305d4bb3b6674b9180",
+      "size_bytes": 60039
+    },
+    "cards/card_cohere_cuckoo_03c_speed_gpu_nano_ru.png": {
+      "sha256": "a445a51429d30ea5bafa113476804e657a1ae507996144a7b65049359ca76e30",
+      "size_bytes": 64188
+    },
+    "cards/card_cohere_cuckoo_04_open_asr_en.png": {
+      "sha256": "d68c7ef7b8b782ae7f3d878e9ee71a7ce8eccc2a013bc1ce33d66a69c2c0f8a2",
+      "size_bytes": 63247
+    },
+    "cards/card_cohere_cuckoo_04_open_asr_ru.png": {
+      "sha256": "4bc77071eb63cb02f97fad56a0bae719a35c378206250b14852652f137cefd60",
+      "size_bytes": 61374
+    },
+    "cards/card_cohere_cuckoo_04b_open_asr_nano_en.png": {
+      "sha256": "474a3fdbdf94ebfadf940a0c51cc17770abd397dfe94ffbb32357af75ff0b68b",
+      "size_bytes": 65139
+    },
+    "cards/card_cohere_cuckoo_04b_open_asr_nano_ru.png": {
+      "sha256": "b2ff45fe375fb0c4a671b20f202d89d3cc567844b460f4b5e21deddd880669ec",
+      "size_bytes": 63301
+    },
+    "cards/card_cohere_cuckoo_05_conversational_en.png": {
+      "sha256": "5f495b588f2b2f97595e1998a106fc92977eccc7868e82db0028832b0958062b",
+      "size_bytes": 64446
+    },
+    "cards/card_cohere_cuckoo_05_conversational_ru.png": {
+      "sha256": "39fcef839d461edf12073cc5cce81d9ba2e4550867933b36008c0e7ab722e826",
+      "size_bytes": 62804
+    },
+    "cards/card_cohere_cuckoo_05b_conversational_nano_en.png": {
+      "sha256": "2c66f11702c672c141ac503bdce2b080b330e68f2811cf7ac8d64920dd472926",
+      "size_bytes": 63455
+    },
+    "cards/card_cohere_cuckoo_05b_conversational_nano_ru.png": {
+      "sha256": "11d8f6ac14ebb2d535412670f00af2fc02c901a63e56f2e6ffe937b3a53f2427",
+      "size_bytes": 61606
+    },
+    "converter/convert_cohere_transcribe_2_to_sph.py": {
+      "sha256": "7353fe7e103b290a763b8a4e0426df76785b5e83761f43d4bc0ba1a243ba6d8d",
+      "size_bytes": 80473
+    },
+    "docs/SPH_V30_COHERE_SPEC.md": {
+      "sha256": "9e9677f2f19e7ce9b2222ca2a2d6b2152d828bee670d2be979a761fa11e84f0d",
+      "size_bytes": 4310
+    },
+    "engine/cpu_cpp/cuckoo_cohere_cpu.cpp": {
+      "sha256": "814e36ad2bff5b0878ba2ee28dc4cfd4d7adae72bd7d41f7c0c546bf346a0b0a",
+      "size_bytes": 99855
+    },
+    "engine/cuda_cpp/cuckoo_cohere_api.h": {
+      "sha256": "faf410d7f41957506a4bc532b7f5f13112634c1d64fbba3d325b8f9a333e498d",
+      "size_bytes": 964
+    },
+    "engine/cuda_cpp/cuckoo_cohere_cuda.cu": {
+      "sha256": "3af970eed9ffa5370c4a5ab5e804375245a28975386befc717e45adc7c1ea010",
+      "size_bytes": 107913
+    },
+    "engine/cuda_cpp/cuckoo_cohere_cuda_cpp.py": {
+      "sha256": "1ddf0ad60358117fdd92dd11b135b688f5c10a413dfbf46bade9b4b677924c41",
+      "size_bytes": 10071
+    },
+    "engine/cuda_cpp/main_cohere_cuda.cpp": {
+      "sha256": "67ae49f9d750b490329c6591c1b22c93645d18d62239b7f919ab01c8ca1789a8",
+      "size_bytes": 11977
+    },
+    "engine/metal_mlx/cuckoo_cohere_mlx.py": {
+      "sha256": "56aa77a5e1aabdabdfa8a95a85d84aa896a0f5b66455f6ee803487971140da2a",
+      "size_bytes": 51266
+    },
+    "engine/vad.py": {
+      "sha256": "f2f230a83c6b84e11abdfb500eea18a368f648825a7b2ede90c455ed55ab735a",
+      "size_bytes": 18184
+    },
+    "eval.py": {
+      "sha256": "b77a22f6dd445d4cb4ffd33d193d7a5c03d59a1e5389efe28632471f72883e95",
+      "size_bytes": 20324
+    },
+    "requirements-cuda.txt": {
+      "sha256": "04507b7c62d0d8881b10e454b2c2353e67ced63136aad0847fa72ff8952c2f20",
+      "size_bytes": 14
+    },
+    "requirements-eval.txt": {
+      "sha256": "d403b85b8f2acede11f82ed017a1353a4ea79aa3b192749ff5f52ae17d49f231",
+      "size_bytes": 139
+    },
+    "requirements-mlx.txt": {
+      "sha256": "f4ae565b3e2c8aaa75f201d69201931a008b57878249c25982ec7a4e1d6e9341",
+      "size_bytes": 26
+    },
+    "run_cohere.py": {
+      "sha256": "c7d8f197868f66fac8d3520fa7f7a2fdcf99df7b4afa4b32dee666e2bf289838",
+      "size_bytes": 13250
+    },
+    "server_cohere.py": {
+      "sha256": "0c01dd20e64f59fb62426d54ba051a29a649d3f5d5e29e5cb591437876c2ebc5",
+      "size_bytes": 13897
+    },
+    "tests/test_cohere_cuckoo.py": {
+      "sha256": "05e29d3af9542a329695820399619b7b7e14c371bc393e899f7b10b309017778",
+      "size_bytes": 40753
+    },
+    "verification/METRICS_CERTIFICATE.json": {
+      "sha256": "8d1cdd313e912b7f2c8561a979f3c341c3292916955e317ef9e3eec5250e8dac",
+      "size_bytes": 10412
+    },
+    "verification/verify_repo_integrity.py": {
+      "sha256": "4ff686dd5255d95e44319d58db179df7cf9156fcd9a5700d5e4dfaaab370041c",
+      "size_bytes": 6243
+    }
   }
 }

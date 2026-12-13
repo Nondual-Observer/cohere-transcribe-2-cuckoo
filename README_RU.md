@@ -20,21 +20,25 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 *Компактная Cohere Transcribe 2.0 Nano (456M) уменьшается с 0,91 ГБ до 288 МБ (в 3,16 раза) за счёт data-free подгонки масштаба ALS-5 и 8-битной защиты слоёв conv.pw2 и 4-слойного декодера.*
 
-- **Память на GPU (Tesla T4 и Apple M1 Max):** на NVIDIA Tesla T4 нативный движок CUDA C++17 снижает пиковую видеопамять в 3,48 раза для 2.15B (с 4,89 до 1,41 ГБ) и в 2,42 раза для Nano (с 1,27 до 0,52 ГБ) против официального 16-bit PyTorch FP16. На Apple M1 Max против официального transformers 5.27 PyTorch MPS пиковая видеопамять падает в 3,33 раза для 2.15B и в 3,24 раза для Nano.
+- **Рабочая память (Cohere 2.0 2.15B на CPU, Apple GPU и NVIDIA GPU):** на Intel Xeon AVX2 без видеокарты автономный движок C++17 снижает пиковое ОЗУ в 3,96 раза (с 5,36 до 1,36 ГБ). На Apple M1 Max GPU активная память падает в 3,33 раза (с 5,17 до 1,55 ГБ), а на NVIDIA Tesla T4 нативный CUDA C++17 сокращает пиковую видеопамять в 3,48 раза (с 4,89 до 1,41 ГБ).
 
-![Рабочая память на NVIDIA Tesla T4 и Apple M1 Max (RU)](cards/card_cohere_cuckoo_02_memory_ru.png)
+![Рабочая память: Cohere Transcribe 2.0 2.15B (RU)](cards/card_cohere_cuckoo_02_memory_ru.png)
 
-- **Скорость на GPU и холодный старт:** на Tesla T4 нативный движок CUDA C++17 обгоняет 16-bit PyTorch FP16 в 3,33 раза на 2.15B (49,7x против 14,9x реального времени, старт в 39 раз быстрее) и в 3,29 раза на Nano (81,4x против 24,7x). На Apple M1 Max движок Cuckoo MLX быстрее официального PyTorch MPS FP16 в 2,05 раза на 2.15B и в 2,81 раза на Nano, а против штатного BF16 выигрывает более чем в 4 раза.
+- **Рабочая память (Cohere Nano 456M на CPU, Apple GPU и NVIDIA GPU):** на Intel Xeon AVX2 пиковое ОЗУ падает в 4,23 раза (с 1,97 до 0,47 ГБ). На Apple M1 Max GPU активная память снижается в 3,24 раза (с 1,85 до 0,57 ГБ), а на Tesla T4 пиковая видеопамять сокращается в 2,42 раза (с 1,27 до 0,52 ГБ).
 
-![Скорость GPU на NVIDIA Tesla T4 и Apple M1 Max (RU)](cards/card_cohere_cuckoo_03_speed_ru.png)
+![Рабочая память: Cohere Transcribe 2.0 Nano 456M (RU)](cards/card_cohere_cuckoo_02b_memory_nano_ru.png)
 
-- **Память на чистом CPU (Colab x86_64 AVX2 и Apple M1 Max NEON):** без видеокарты и без Python автономный движок C++17 сокращает пиковое ОЗУ на Intel Xeon в Google Colab в 3,96 раза для 2.15B (1,36 против 5,36 ГБ) и в 4,23 раза для Nano (0,47 против 1,97 ГБ). На Apple M1 Max ОЗУ снижается в 3,62 раза для 2.15B и в 3,21 раза для Nano.
+- **Скорость на GPU (Cohere 2.0 2.15B):** на Apple M1 Max GPU движок Cuckoo MLX работает на скорости 42,7x реального времени (в 2,05 раза быстрее официального 16-bit FP16 и в 4,57 раза быстрее штатного BF16). На NVIDIA Tesla T4 нативный CUDA C++17 достигает 49,7x (в 3,33 раза быстрее 16-bit, холодный старт в 39 раз быстрее).
 
-![Рабочая память на чистом CPU C++17 (RU)](cards/card_cohere_cuckoo_06_cpu_memory_ru.png)
+![Скорость GPU: Cohere Transcribe 2.0 2.15B (RU)](cards/card_cohere_cuckoo_03_speed_gpu_ru.png)
 
-- **Скорость на чистом CPU (Colab x86_64 AVX2 и Apple M1 Max NEON):** на сервере Intel Xeon в Google Colab (1 физическое ядро, 2 потока) чистый C++17 AVX2 быстрее официального 16-bit PyTorch BF16 на обеих моделях: 0,48x против 0,43x на 2.15B и 2,41x против 1,90x на Nano (2,22x против 1,91x на 1 потоке). На Apple M1 Max (8 потоков) Cuckoo быстрее в 3,26 раза на 2.15B (2,15x против 0,66x) и в 2,49 раза на Nano (7,59x против 3,05x; 3,70x против 1,73x на 1 ядре).
+- **Скорость на GPU (Cohere Nano 456M):** на Apple M1 Max GPU 288 МБ сборка Cuckoo Nano достигает 108,6x реального времени (в 2,81 раза быстрее 16-bit FP16 и в 4,02 раза быстрее BF16). На NVIDIA Tesla T4 нативный CUDA C++17 показывает 81,4x (в 3,29 раза быстрее 16-bit).
 
-![Скорость на чистом CPU C++17 (RU)](cards/card_cohere_cuckoo_07_cpu_speed_ru.png)
+![Скорость GPU: Cohere Transcribe 2.0 Nano 456M (RU)](cards/card_cohere_cuckoo_03c_speed_gpu_nano_ru.png)
+
+- **Скорость на чистом CPU (Intel Xeon 2,0 ГГц AVX2, 1 физ. ядро / 2 потока):** без видеокарты и без Python автономный C++17 AVX2 опережает официальный 16-bit BF16 на обеих моделях: 0,48x против 0,43x на 2.15B и 2,41x против 1,90x на Nano (2,22x против 1,91x на 1 потоке).
+
+![Скорость чистого CPU на Intel Xeon AVX2 (RU)](cards/card_cohere_cuckoo_03b_speed_cpu_ru.png)
 
 - **Open ASR Leaderboard v1.18.2 (версия 2.15B, 69 884 записи, 154,6 ч, 0% обрывов):** по всем 7 открытым сплитам лидерборда data-free Cuckoo 2.15B (1,15 ГБ) держит 4,40% против 4,39% у 4,30 ГБ 16-битного оригинала (+0,01 п.п.), выигрывая VoxPopuli, Earnings-22 и Monsoon при точной ничьей 1,98% на 100-часовом SPGISpeech.
 
