@@ -1,4 +1,4 @@
-# Cohere Transcribe 2.0 Cuckoo: Data-Free 4-Bit Builds for GPU and Pure CPU
+# Cohere Transcribe 2.0 Cuckoo 4-bit SPH: Data-Free Builds for GPU and Pure CPU
 
 **Author:** Igor M. Zhuk ([ORCID 0009-0003-1670-8388](https://orcid.org/0009-0003-1670-8388))  
 **Publication Date:** December 13, 2026  
@@ -18,9 +18,9 @@ This work packages both Cohere Transcribe 2.0 (2.15B) and Cohere Transcribe 2.0 
 
 We evaluated all four builds across four practical environments: NVIDIA Tesla T4 (CUDA), Apple M1 Max GPU (Metal), Google Colab Intel Xeon 2.0 GHz x86_64 AVX2 CPU (1 physical core, 2 threads), and ARM64 NEON with SDOT CPU without GPU acceleration (8 cores, measured on Apple M1 Max).
 
-- **16-bit (2.15B and Nano):** original unquantized Cohere Transcribe 2.0 (4.30 GB) and Cohere Transcribe 2.0 Nano (0.91 GB) running in the official Hugging Face transformers 5.27 PyTorch engine across Tesla T4 (CUDA FP16), Apple M1 Max GPU (MPS FP16/BF16), and Google Colab Intel Xeon (CPU BF16);
-- **Cuckoo 2.15B:** data-free spherical 4-bit container `cohere_transcribe_2_cuckoo.sph` weighing 1.15 GB (3.74x smaller than 16-bit);
-- **Cuckoo Nano:** data-free spherical 4-bit container `cohere_transcribe_2_nano_cuckoo.sph` weighing 288 MB (3.16x smaller than 16-bit).
+- **16-bit (2.15B and Nano):** original unquantized Cohere Transcribe 2.0 (4.30 GB) and Cohere Transcribe 2.0 Nano (0.91 GB) running in the official Hugging Face transformers 5.27 PyTorch engine across Tesla T4 (CUDA FP16), Apple M1 Max GPU (MPS FP16/BF16), Intel Xeon (x86_64 CPU BF16), and ARM64 CPU (BF16);
+- **Cuckoo 4-bit SPH 2.15B:** data-free spherical 4-bit container `cohere_transcribe_2_cuckoo.sph` weighing 1.15 GB (3.74x smaller than 16-bit);
+- **Cuckoo 4-bit SPH Nano:** data-free spherical 4-bit container `cohere_transcribe_2_nano_cuckoo.sph` weighing 288 MB (3.16x smaller than 16-bit).
 
 **Summary of verified results:**
 
@@ -37,17 +37,17 @@ Each `.sph` file follows the SPH3V30 v3.0 specification ([SPH_V30_COHERE_SPEC.md
 
 ![Model Specifications: Cohere Transcribe 2.0 (2.15B)](../cards/card_cohere_cuckoo_01_specs_en.png)
 
-*Figure 1a. Architectural specifications of 16-bit, standard 4-bit, and Cuckoo 2.15B (1.15 GB, 27% of original weight size).*
+*Figure 1a. Architectural specifications of 16-bit, standard 4-bit, and Cuckoo 4-bit SPH 2.15B (1.15 GB, 27% of original weight size).*
 
 ![Model Specifications: Cohere Transcribe 2.0 Nano (456M)](../cards/card_cohere_cuckoo_01b_specs_nano_en.png)
 
-*Figure 1b. Architectural specifications of 16-bit, standard 4-bit, and Cuckoo Nano 456M (288 MB, 32% of original weight size).*
+*Figure 1b. Architectural specifications of 16-bit, standard 4-bit, and Cuckoo 4-bit SPH Nano 456M (288 MB, 32% of original weight size).*
 
 ### 2.1 Why Standard 4-Bit Quantization Fails on Cohere Transcribe 2.0
 
 A full weight-and-activation scan across all 48 FastConformer encoder layers of Cohere Transcribe 2.0 (1,280 channels) revealed a striking internal structure explaining both its silence-suppression strength and its quantization fragility.
 
-Out of 1,280 encoder channels, exactly 8 channels carry final LayerNorm weights below 0.01. These 8 channels partition with 100% orthogonality into two specialized buses (2 early + 6 late):
+Out of 1,280 encoder channels, exactly 8 channels carry final RMSNorm weights below 0.01. These 8 channels partition with 100% orthogonality into two specialized buses (2 early + 6 late):
 
 1. **Early Carrier Bus across layers 0 to 12 (2 channels):** all 10 early high-norm feed-forward neurons (layers 5 through 12) write 99.8% to 100% of their output energy with identical sign polarity into channel 1276 and read that same channel back on input, forming a positive-feedback carrier latch fed by three folded-BatchNorm channel spikes in layers 0, 6, and 7.
 2. **Middle Phonetic Trunk (layers 13 to 44):** zero extreme super-neurons; this 32-layer core performs smooth acoustic and phonetic processing.
@@ -85,15 +85,15 @@ All 9 public splits were evaluated at 100% split coverage under greedy decoding 
 
 Against Cohere's published 16-bit Nano Open ASR table (5.22% average, 9.82% on noisy URGENT 2024), data-free 288 MB Cuckoo Nano lowers 7-split WER by 0.15 pp to 5.07%. To ensure a strict apples-to-apples comparison on URGENT 2024 without any language-detection discrepancy, we also evaluated official 16-bit Nano directly on Tesla T4 with explicit `language=en` and `verbatim` mode: 16-bit Nano scored 8.94% WER (5.09% adjusted 7-split average), confirming that 288 MB Cuckoo Nano with ALS-5 outlier clipping genuinely improves noisy speech accuracy by 0.24 pp (8.70% vs. 8.94%).
 
-| Open ASR Split (100%) | 16-bit 2.15B ↓ | Cuckoo 2.15B ↓ | 16-bit Nano ↓ | Cuckoo Nano ↓ |
+| Open ASR Split (100%) | 16-bit 2.15B ↓ | Cuckoo 4-bit SPH 2.15B ↓ | 16-bit Nano ↓ | Cuckoo 4-bit SPH Nano ↓ |
 | :--- | :---: | :---: | :---: | :---: |
-| AMI-Cleaned (7,715) | 6.52% | **6.54%** | 7.70% | 7.73% |
-| Earnings-22-Cleaned-AA (341) | 4.27% | **4.17%** | 5.05% | 5.07% |
-| GigaSpeech-Cleaned (18,757) | 7.11% | **7.15%** | 7.33% | **7.32%** |
-| SPGISpeech clean (39,341) | 1.98% | **1.98%** | 2.18% | **2.18%** |
-| URGENT 2024 noisy (1,000) | 6.77% | **6.91%** | 9.82% (8.94%*) | **8.70%** |
-| Monsoon Indian EN (2,102) | 2.75% | **2.73%** | 2.85% | 2.89% |
-| VoxPopuli-Cleaned-AA (628) | 1.34% | **1.31%** | 1.60% | **1.60%** |
+| AMI-Cleaned (7,715) | **6.52%** | 6.54% | **7.70%** | 7.73% |
+| Earnings-22-Cleaned-AA (341) | 4.27% | **4.17%** | **5.05%** | 5.07% |
+| GigaSpeech-Cleaned (18,757) | **7.11%** | 7.15% | 7.33% | **7.32%** |
+| SPGISpeech clean (39,341) | **1.98%** | **1.98%** | **2.18%** | **2.18%** |
+| URGENT 2024 noisy (1,000) | **6.77%** | 6.91% | 9.82% (8.94%*) | **8.70%** |
+| Monsoon Indian EN (2,102) | 2.75% | **2.73%** | **2.85%** | 2.89% |
+| VoxPopuli-Cleaned-AA (628) | 1.34% | **1.31%** | **1.60%** | **1.60%** |
 | **7-Split Public Avg (69,884)** | **4.39%** | **4.40%** | **5.22% (5.09%*)** | **5.07%** |
 | URGENT 2024 Clean (1,000) | n/a | **3.86%** | n/a | 4.21% |
 | VoiceCodeBench (300) | n/a | **6.91%** | n/a | 7.49% |
@@ -189,4 +189,4 @@ Without GPU or Python, integer SIMD kernels accelerate both architectures across
 - Srivastav, V. et al. (2025). *Open ASR Leaderboard v1.18.2: Standardized Speech Recognition Evaluation*. Hugging Face (`huggingface/open_asr_leaderboard`).
 - Conneau, A. et al. (2022). *FLEURS: Few-shot Learning Evaluation of Universal Representations of Speech*. IEEE SLT.
 - Kendall, T., & Farrington, C. (2021). *The Corpus of Regional African American Language (CORAAL)*. University of Oregon.
-- Zhuk, I. M. (2026). *Distinction Observable Theory (DOT)*, Parts I and II. Preprints `2612.00140v1`, `2612.00141v1`, DOI: `10.5281/zenodo.23481643`.
+- Zhuk, I. M. (2026). *Distinction Observable Theory (DOT)*, Parts I and II. Preprints [2612.00140v1](https://hexagonmath.org/abs/2612.00140v1), [2612.00141v1](https://hexagonmath.org/abs/2612.00141v1), DOI: [10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643).

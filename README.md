@@ -1,4 +1,4 @@
-# Cohere Transcribe 2.0 Cuckoo (1.15 GB 2.15B & 288 MB Nano)
+# Cohere Transcribe 2.0 Cuckoo 4-bit SPH (1.15 GB 2.15B & 288 MB Nano)
 
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Weights-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) [![License](https://img.shields.io/badge/License-Non--Commercial%20Research%20v1.0-orange.svg)](LICENSE)
 
@@ -10,7 +10,7 @@
 > **License:** Cuckoo Non-Commercial Research License v1.0 ([LICENSE](LICENSE)). **No patent license is granted for commercial use.**  
 > **Patent Pending (FIPS, RU):** No. 2026137954, No. 2026137952, No. 2026138012, No. 2026138010, No. 2026138007, No. 2026138397, No. 2026138399.
 
-Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters, 14 languages) and Cohere Transcribe 2.0 Nano (456M parameters, 14 languages) into standalone data-free 4-bit files without fine-tuning or calibration audio. Weights, float64-folded BatchNorm, exact FP32 Slaney mel filterbanks, and the full 16,384-token SentencePiece vocabulary live inside a single `.sph` container, while zero-unpack engines run natively on Apple Silicon (MLX Metal), NVIDIA GPUs (CUDA C++17), and pure CPU (C++17 AVX2 / NEON). Full analysis, connectome forensics, and protocols are published in the [release article](article/ARTICLE_EN.md).
+Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters, 14 languages) and Cohere Transcribe 2.0 Nano (456M parameters, 14 languages) into standalone data-free Cuckoo 4-bit SPH containers without fine-tuning or calibration audio. Weights, float64-folded BatchNorm, exact FP32 Slaney mel filterbanks, and the full 16,384-token SentencePiece vocabulary live inside a single `.sph` file, while zero-unpack engines run natively on Apple Silicon (MLX Metal), NVIDIA GPUs (CUDA C++17), and pure CPU (C++17 AVX2 / NEON). Full analysis, connectome forensics, and protocols are published in the [release article](article/ARTICLE_EN.md).
 
 ![Model Specifications: Cohere Transcribe 2.0 (2.15B)](cards/card_cohere_cuckoo_01_specs_en.png)
 
@@ -42,15 +42,15 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 ## Open ASR Leaderboard v1.18.2 Summary (100% Splits, beam = 1)
 
-| Open ASR Split (100%) | 16-bit 2.15B ↓ | **Cuckoo 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo Nano ↓** |
+| Open ASR Split (100%) | 16-bit 2.15B ↓ | **Cuckoo 4-bit SPH 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo 4-bit SPH Nano ↓** |
 | :--- | :---: | :---: | :---: | :---: |
-| AMI-Cleaned (7,715) | 6.52% | **6.54%** | 7.70% | 7.73% |
-| Earnings-22-Cleaned-AA (341) | 4.27% | **4.17%** | 5.05% | 5.07% |
-| GigaSpeech-Cleaned (18,757) | 7.11% | **7.15%** | 7.33% | **7.32%** |
-| SPGISpeech clean (39,341) | 1.98% | **1.98%** | 2.18% | **2.18%** |
-| URGENT 2024 noisy (1,000) | 6.77% | **6.91%** | 9.82% (8.94%*) | **8.70%** |
-| Monsoon Indian EN (2,102) | 2.75% | **2.73%** | 2.85% | 2.89% |
-| VoxPopuli-Cleaned-AA (628) | 1.34% | **1.31%** | 1.60% | **1.60%** |
+| AMI-Cleaned (7,715) | **6.52%** | 6.54% | **7.70%** | 7.73% |
+| Earnings-22-Cleaned-AA (341) | 4.27% | **4.17%** | **5.05%** | 5.07% |
+| GigaSpeech-Cleaned (18,757) | **7.11%** | 7.15% | 7.33% | **7.32%** |
+| SPGISpeech clean (39,341) | **1.98%** | **1.98%** | **2.18%** | **2.18%** |
+| URGENT 2024 noisy (1,000) | **6.77%** | 6.91% | 9.82% (8.94%*) | **8.70%** |
+| Monsoon Indian EN (2,102) | 2.75% | **2.73%** | **2.85%** | 2.89% |
+| VoxPopuli-Cleaned-AA (628) | 1.34% | **1.31%** | **1.60%** | **1.60%** |
 | **7-Split Public Avg (69,884)** | **4.39%** | **4.40%** | **5.22% (5.09%*)** | **5.07%** |
 | URGENT 2024 Clean (1,000) | n/a | **3.86%** | n/a | 4.21% |
 | VoiceCodeBench (300) | n/a | **6.91%** | n/a | 7.49% |
@@ -59,7 +59,7 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 ## Conversational and Multilingual Verification
 
-| Benchmark (100% Split) | 16-bit 2.15B ↓ | **Cuckoo 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo Nano ↓** |
+| Benchmark (100% Split) | 16-bit 2.15B ↓ | **Cuckoo 4-bit SPH 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo 4-bit SPH Nano ↓** |
 | :--- | :---: | :---: | :---: | :---: |
 | Monsoon-US (382 clips, WER) | 2.96% | **2.90%** | 3.17% | 3.31% |
 | LIVA Accented (39 turns, WER) | 9.86% | **9.38%** | 11.30% | 11.54% |

@@ -1,4 +1,4 @@
-# Cohere Transcribe 2.0 Cuckoo: автономные 4-битные сборки 2.15B и Nano для GPU и чистого CPU
+# Cohere Transcribe 2.0 Cuckoo 4-bit SPH: автономные сборки 2.15B и Nano для GPU и чистого CPU
 
 **Автор:** И. М. Жук ([ORCID 0009-0003-1670-8388](https://orcid.org/0009-0003-1670-8388))  
 **Дата публикации:** 13 декабря 2026 г.  
@@ -18,9 +18,9 @@
 
 Мы сопоставили все четыре сборки на четырёх практических стендах: NVIDIA Tesla T4 (CUDA), Apple M1 Max GPU (Metal), серверном x86_64 AVX2 Google Colab Intel Xeon 2,0 ГГц (1 физическое ядро, 2 потока) и процессоре ARM64 NEON с SDOT без видеокарты (8 ядер, замер на Apple M1 Max).
 
-- **16-bit (2.15B и Nano):** исходные несжатые модели Cohere Transcribe 2.0 (4,30 ГБ) и Cohere Transcribe 2.0 Nano (0,91 ГБ) в официальном движке Hugging Face transformers 5.27 PyTorch на Tesla T4 (CUDA FP16), Apple M1 Max GPU (MPS FP16/BF16) и Google Colab Intel Xeon (CPU BF16);
-- **Cuckoo 2.15B:** автономный data-free 4-битный контейнер `cohere_transcribe_2_cuckoo.sph` объёмом 1,15 ГБ (в 3,74 раза компактнее 16-bit);
-- **Cuckoo Nano:** автономный data-free 4-битный контейнер `cohere_transcribe_2_nano_cuckoo.sph` объёмом 288 МБ (в 3,16 раза компактнее 16-bit).
+- **16-bit (2.15B и Nano):** исходные несжатые модели Cohere Transcribe 2.0 (4,30 ГБ) и Cohere Transcribe 2.0 Nano (0,91 ГБ) в официальном движке Hugging Face transformers 5.27 PyTorch на Tesla T4 (CUDA FP16), Apple M1 Max GPU (MPS FP16/BF16), Intel Xeon (x86_64 CPU BF16) и ARM64 CPU (BF16);
+- **Cuckoo 4-bit SPH 2.15B:** автономный data-free 4-битный контейнер `cohere_transcribe_2_cuckoo.sph` объёмом 1,15 ГБ (в 3,74 раза компактнее 16-bit);
+- **Cuckoo 4-bit SPH Nano:** автономный data-free 4-битный контейнер `cohere_transcribe_2_nano_cuckoo.sph` объёмом 288 МБ (в 3,16 раза компактнее 16-bit).
 
 **Краткие итоги проверки:**
 
@@ -37,11 +37,11 @@
 
 ![Спецификации модели: Cohere Transcribe 2.0 (2.15B)](../cards/card_cohere_cuckoo_01_specs_ru.png)
 
-*Рис. 1а. Сравнение спецификаций 16-bit, стандартного 4-bit и Cuckoo 2.15B (1,15 ГБ, 27% от исходного объёма весов).*
+*Рис. 1а. Сравнение спецификаций 16-bit, стандартного 4-bit и Cuckoo 4-bit SPH 2.15B (1,15 ГБ, 27% от исходного объёма весов).*
 
 ![Спецификации модели: Cohere Transcribe 2.0 Nano (456M)](../cards/card_cohere_cuckoo_01b_specs_nano_ru.png)
 
-*Рис. 1б. Сравнение спецификаций 16-bit, стандартного 4-bit и Cuckoo Nano 456M (288 МБ, 32% от исходного объёма весов).*
+*Рис. 1б. Сравнение спецификаций 16-bit, стандартного 4-bit и Cuckoo 4-bit SPH Nano 456M (288 МБ, 32% от исходного объёма весов).*
 
 ### 2.1 Почему обычное 4-битное сжатие ломает Cohere Transcribe 2.0
 
@@ -85,15 +85,15 @@
 
 Относительно опубликованной Cohere таблицы Open ASR для 16-bit Nano (5,22% в среднем и 9,82% на шумном URGENT 2024) наша 288 МБ сборка Cuckoo Nano снижает ошибку по 7 сплитам на 0,15 п.п. до 5,07%. Для строгой проверки на одинаковом флаге языка мы дополнительно прогнали официальную 16-bit Nano на Tesla T4 с явным `language=en` и режимом `verbatim`: 16-bit Nano получила 8,94% WER на URGENT 2024 (среднее по 7 сплитам 5,09%). Даже в этом контрольном прогоне 288 МБ Cuckoo Nano с отсечением выбросов ALS-5 выигрывает на шумной речи 0,24 п.п. (8,70% против 8,94%).
 
-| Сплит Open ASR (100%) | 16-bit 2.15B ↓ | Cuckoo 2.15B ↓ | 16-bit Nano ↓ | Cuckoo Nano ↓ |
+| Сплит Open ASR (100%) | 16-bit 2.15B ↓ | Cuckoo 4-bit SPH 2.15B ↓ | 16-bit Nano ↓ | Cuckoo 4-bit SPH Nano ↓ |
 | :--- | :---: | :---: | :---: | :---: |
-| AMI-Cleaned (7 715) | 6,52% | **6,54%** | 7,70% | 7,73% |
-| Earnings-22-Cleaned-AA (341) | 4,27% | **4,17%** | 5,05% | 5,07% |
-| GigaSpeech-Cleaned (18 757) | 7,11% | **7,15%** | 7,33% | **7,32%** |
-| SPGISpeech clean (39 341) | 1,98% | **1,98%** | 2,18% | **2,18%** |
-| URGENT 2024 шум (1 000) | 6,77% | **6,91%** | 9,82% (8,94%*) | **8,70%** |
-| Monsoon Indian EN (2 102) | 2,75% | **2,73%** | 2,85% | 2,89% |
-| VoxPopuli-Cleaned-AA (628) | 1,34% | **1,31%** | 1,60% | **1,60%** |
+| AMI-Cleaned (7 715) | **6,52%** | 6,54% | **7,70%** | 7,73% |
+| Earnings-22-Cleaned-AA (341) | 4,27% | **4,17%** | **5,05%** | 5,07% |
+| GigaSpeech-Cleaned (18 757) | **7,11%** | 7,15% | 7,33% | **7,32%** |
+| SPGISpeech clean (39 341) | **1,98%** | **1,98%** | **2,18%** | **2,18%** |
+| URGENT 2024 шум (1 000) | **6,77%** | 6,91% | 9,82% (8,94%*) | **8,70%** |
+| Monsoon Indian EN (2 102) | 2,75% | **2,73%** | **2,85%** | 2,89% |
+| VoxPopuli-Cleaned-AA (628) | 1,34% | **1,31%** | **1,60%** | **1,60%** |
 | **Среднее по 7 открытым (69 884)** | **4,39%** | **4,40%** | **5,22% (5,09%*)** | **5,07%** |
 | URGENT 2024 Clean (1 000) | н/д | **3,86%** | н/д | 4,21% |
 | VoiceCodeBench (300) | н/д | **6,91%** | н/д | 7,49% |
@@ -189,4 +189,4 @@ Cuckoo 2.15B снизил среднюю ошибку на 0,17 п.п. отно�
 - Srivastav, V. et al. (2025). *Open ASR Leaderboard v1.18.2: Standardized Speech Recognition Evaluation*. Hugging Face (`huggingface/open_asr_leaderboard`).
 - Conneau, A. et al. (2022). *FLEURS: Few-shot Learning Evaluation of Universal Representations of Speech*. IEEE SLT.
 - Kendall, T., & Farrington, C. (2021). *The Corpus of Regional African American Language (CORAAL)*. University of Oregon.
-- Жук И. М. (2026). *Теория Наблюдаемого Различения (ТНР)*, Тома I и II. Препринты `2612.00140v1`, `2612.00141v1`, DOI: `10.5281/zenodo.23481643`.
+- Жук И. М. (2026). *Теория Наблюдаемого Различения (ТНР)*, Тома I и II. Препринты [2612.00140v1](https://hexagonmath.org/abs/2612.00140v1), [2612.00141v1](https://hexagonmath.org/abs/2612.00141v1), DOI: [10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643).

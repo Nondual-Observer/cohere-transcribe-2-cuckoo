@@ -1,4 +1,4 @@
-# Cohere Transcribe 2.0 Cuckoo (1,15 ГБ 2.15B и 288 МБ Nano)
+# Cohere Transcribe 2.0 Cuckoo 4-bit SPH (1,15 ГБ 2.15B и 288 МБ Nano)
 
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Weights-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) [![License](https://img.shields.io/badge/License-Non--Commercial%20Research%20v1.0-orange.svg)](LICENSE)
 
@@ -10,7 +10,7 @@
 > **Лицензия:** Cuckoo Non-Commercial Research License v1.0 ([LICENSE](LICENSE)). **No patent license is granted for commercial use.**  
 > **Патентные заявки РФ (ФИПС):** № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007, № 2026138397, № 2026138399.
 
-Cohere Transcribe 2.0 Cuckoo переводит обе версии модели распознавания речи Cohere Transcribe 2.0 (2,15 млрд параметров) и Cohere Transcribe 2.0 Nano (456 млн параметров, 14 языков) в автономные 4-битные контейнеры без дообучения и без калибровочного аудио. Внутри единого файла `.sph` хранятся сжатые веса, свёрнутые в FP64 нормы BatchNorm, точные FP32 мел-фильтры и полный словарь на 16 384 токена, а расчёты на месте без распаковки идут на Apple Silicon (MLX Metal), NVIDIA GPU (CUDA C++17) и чистом CPU (C++17 AVX2 / NEON). Подробный разбор, структура скрытых каналов энкодера и полные протоколы приведены в [статье релиза](article/ARTICLE_RU.md).
+Cohere Transcribe 2.0 Cuckoo переводит обе версии модели распознавания речи Cohere Transcribe 2.0 (2,15 млрд параметров) и Cohere Transcribe 2.0 Nano (456 млн параметров, 14 языков) в автономные data-free контейнеры Cuckoo 4-bit SPH без дообучения и без калибровочного аудио. Внутри единого файла `.sph` хранятся сжатые веса, свёрнутые в FP64 нормы BatchNorm, точные FP32 мел-фильтры и полный словарь на 16 384 токена, а расчёты на месте без распаковки идут на Apple Silicon (MLX Metal), NVIDIA GPU (CUDA C++17) и чистом CPU (C++17 AVX2 / NEON). Подробный разбор, структура скрытых каналов энкодера и полные протоколы приведены в [статье релиза](article/ARTICLE_RU.md).
 
 ![Спецификации модели: Cohere Transcribe 2.0 (2.15B)](cards/card_cohere_cuckoo_01_specs_ru.png)
 
@@ -18,7 +18,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ![Спецификации модели: Cohere Transcribe 2.0 Nano (456M)](cards/card_cohere_cuckoo_01b_specs_nano_ru.png)
 
-*Компактная Cohere Transcribe 2.0 Nano (456M) уменьшается с 0,91 ГБ до 288 МБ (в 3,16 раза) за счёт data-free подгонки масштаба ALS-5 и 8-битной защиты слоёв conv.pw2 и 4-слойного декодера.*
+*Компактная Cohere Transcribe 2.0 Nano (456M) уменьшается с 0,91 ГБ до 288 МБ (в 3,16 раза) за счёт data-free подгонки масштаба ALS-5 и 8-битной защиты точечной свёртки Conv2 и 4-слойного декодера.*
 
 - **Рабочая память (2.15B и Nano на CPU, Apple GPU и NVIDIA GPU):** на Intel Xeon AVX2 без видеокарты автономный C++17 снижает пиковое ОЗУ в 3,96 раза для 2.15B (1,35 против 5,36 ГБ) и в 4,25 раза для Nano (0,46 против 1,97 ГБ). На Apple M1 Max GPU активная память падает в 3,33 и 3,24 раза, а на Tesla T4 пиковая видеопамять сокращается в 3,48 и 2,42 раза.
 
@@ -42,15 +42,15 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ## Сводка Open ASR Leaderboard v1.18.2 (100% сплиты, beam = 1)
 
-| Сплит Open ASR (100%) | 16-bit 2.15B ↓ | **Cuckoo 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo Nano ↓** |
+| Сплит Open ASR (100%) | 16-bit 2.15B ↓ | **Cuckoo 4-bit SPH 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo 4-bit SPH Nano ↓** |
 | :--- | :---: | :---: | :---: | :---: |
-| AMI-Cleaned (7 715) | 6,52% | **6,54%** | 7,70% | 7,73% |
-| Earnings-22-Cleaned-AA (341) | 4,27% | **4,17%** | 5,05% | 5,07% |
-| GigaSpeech-Cleaned (18 757) | 7,11% | **7,15%** | 7,33% | **7,32%** |
-| SPGISpeech clean (39 341) | 1,98% | **1,98%** | 2,18% | **2,18%** |
-| URGENT 2024 шум (1 000) | 6,77% | **6,91%** | 9,82% (8,94%*) | **8,70%** |
-| Monsoon Indian EN (2 102) | 2,75% | **2,73%** | 2,85% | 2,89% |
-| VoxPopuli-Cleaned-AA (628) | 1,34% | **1,31%** | 1,60% | **1,60%** |
+| AMI-Cleaned (7 715) | **6,52%** | 6,54% | **7,70%** | 7,73% |
+| Earnings-22-Cleaned-AA (341) | 4,27% | **4,17%** | **5,05%** | 5,07% |
+| GigaSpeech-Cleaned (18 757) | **7,11%** | 7,15% | 7,33% | **7,32%** |
+| SPGISpeech clean (39 341) | **1,98%** | **1,98%** | **2,18%** | **2,18%** |
+| URGENT 2024 шум (1 000) | **6,77%** | 6,91% | 9,82% (8,94%*) | **8,70%** |
+| Monsoon Indian EN (2 102) | 2,75% | **2,73%** | **2,85%** | 2,89% |
+| VoxPopuli-Cleaned-AA (628) | 1,34% | **1,31%** | **1,60%** | **1,60%** |
 | **Среднее по 7 открытым (69 884)** | **4,39%** | **4,40%** | **5,22% (5,09%*)** | **5,07%** |
 | URGENT 2024 Clean (1 000) | н/д | **3,86%** | н/д | 4,21% |
 | VoiceCodeBench (300) | н/д | **6,91%** | н/д | 7,49% |
@@ -59,7 +59,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ## Диалоговые корпуса и проверка на 14 языках
 
-| Набор (100% сплит) | 16-bit 2.15B ↓ | **Cuckoo 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo Nano ↓** |
+| Набор (100% сплит) | 16-bit 2.15B ↓ | **Cuckoo 4-bit SPH 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo 4-bit SPH Nano ↓** |
 | :--- | :---: | :---: | :---: | :---: |
 | Monsoon-US (382 клипа, WER) | 2,96% | **2,90%** | 3,17% | 3,31% |
 | LIVA Accented (39 реплик, WER) | 9,86% | **9,38%** | 11,30% | 11,54% |
