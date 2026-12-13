@@ -1,6 +1,6 @@
 {
   "schema": "cuckoo_sha256_manifest_v1",
-  "file_count": 41,
+  "file_count": 43,
   "files": {
     ".gitignore": {
       "sha256": "865300b5d46713ba3b3c876bf88d95faae5c1ed0f2934d24bcab1c7cc7f73c8f",
@@ -23,20 +23,20 @@
       "size_bytes": 3896
     },
     "README.md": {
-      "sha256": "1ddef00eb15eb2523bf8283c4d785e4697c326e99a71279320ecdf4f9c03ffa8",
-      "size_bytes": 13463
+      "sha256": "a39cf5b42dc8f4d65ecbf12b9b45afa7af272ce18ecd87fa2d8865312c439f9f",
+      "size_bytes": 14221
     },
     "README_RU.md": {
-      "sha256": "de08d8b3b7e0f2dc5064be6f71b5bb4196df2af0da4efcf28aca46446c7858aa",
-      "size_bytes": 17182
+      "sha256": "fcfbc2679cec86ec078adb42df79b0f1d49f59fd20ff5e2b7f9c01f6cc1418d0",
+      "size_bytes": 18604
     },
     "article/ARTICLE_EN.md": {
-      "sha256": "bdd819816b4b95a8351b300beb2db68162c30fa335a9e7d9b97e97858e018da4",
-      "size_bytes": 22157
+      "sha256": "9529d2121a6ee5b40caa5acc4c1ca8b8e97bccf0999e256ea8702551d3a8500a",
+      "size_bytes": 23250
     },
     "article/ARTICLE_RU.md": {
-      "sha256": "683e0cd821fd8466707d061a5734efd68f759fb7dd889665373621174f389851",
-      "size_bytes": 31176
+      "sha256": "b25bce4b0869c639dd02af0ee41bdf043aa35b2f5532f388932bbdc6a18bc4be",
+      "size_bytes": 32923
     },
     "cards/card_cohere_cuckoo_01_specs_en.png": {
       "sha256": "4f6766f42ad4dec41939407cb4c3a2a944d327c73a8a726bbf8872e069a59033",
@@ -70,13 +70,21 @@
       "sha256": "a3d56b0dc608474ed501619af8833d70b7634dab9e36f65b04017bb3d4c9135e",
       "size_bytes": 78146
     },
-    "cards/card_cohere_cuckoo_03b_speed_cpu_en.png": {
-      "sha256": "bccdba8225471362433cacf553ffdc4109f4f5749bd6879893cd90355fc23ff5",
-      "size_bytes": 74437
+    "cards/card_cohere_cuckoo_03b_speed_cpu_x86_en.png": {
+      "sha256": "0bb4378e88dd63ad47ccfcce5ee9a8356225325ec702b5f573d4ced613dec748",
+      "size_bytes": 66221
     },
-    "cards/card_cohere_cuckoo_03b_speed_cpu_ru.png": {
-      "sha256": "9be588ae2aa56acf15992e34d37c4d41b2171599e806444aaf136d21f3dcf0dd",
-      "size_bytes": 78621
+    "cards/card_cohere_cuckoo_03b_speed_cpu_x86_ru.png": {
+      "sha256": "f1b7aa17ce9279c0084931246d2b366d69e6a58e4eb6381f943baaa6409d7895",
+      "size_bytes": 70102
+    },
+    "cards/card_cohere_cuckoo_03c_speed_cpu_arm_en.png": {
+      "sha256": "1feb1ea352446e709d6a5c8e9b8cae2286378d85c4f60f68942d1d7440953f09",
+      "size_bytes": 70559
+    },
+    "cards/card_cohere_cuckoo_03c_speed_cpu_arm_ru.png": {
+      "sha256": "d41b4b3cd910d04874a29c441c5dbf383dc2defe4566bfdb40563bf5815e25c3",
+      "size_bytes": 74706
     },
     "cards/card_cohere_cuckoo_04_open_asr_en.png": {
       "sha256": "82f9c05a1371e3d48abc386ee6dd93f082a968a5dfd6cfc9c7f975fa505d409a",
@@ -173,10 +181,10 @@
     "CMakeLists.txt": "b62ac4d9a33292effcf753eaca78e3d9f6f716645a8918df970e3e7c825d7eae",
     "DATASETS_AND_LICENSES.md": "f5dbe45870baa62d0004f9afd70b4bf96b38f826a8823d95e0533f9f3d145db7",
     "LICENSE": "4f6aec577d064e5e750a185d5b86d12525c2beef9ad0cc51a0b9613a6c60f766",
-    "README.md": "1ddef00eb15eb2523bf8283c4d785e4697c326e99a71279320ecdf4f9c03ffa8",
-    "README_RU.md": "de08d8b3b7e0f2dc5064be6f71b5bb4196df2af0da4efcf28aca46446c7858aa",
-    "article/ARTICLE_EN.md": "bdd819816b4b95a8351b300beb2db68162c30fa335a9e7d9b97e97858e018da4",
-    "article/ARTICLE_RU.md": "683e0cd821fd8466707d061a5734efd68f759fb7dd889665373621174f389851",
+    "README.md": "a39cf5b42dc8f4d65ecbf12b9b45afa7af272ce18ecd87fa2d8865312c439f9f",
+    "README_RU.md": "fcfbc2679cec86ec078adb42df79b0f1d49f59fd20ff5e2b7f9c01f6cc1418d0",
+    "article/ARTICLE_EN.md": "9529d2121a6ee5b40caa5acc4c1ca8b8e97bccf0999e256ea8702551d3a8500a",
+    "article/ARTICLE_RU.md": "b25bce4b0869c639dd02af0ee41bdf043aa35b2f5532f388932bbdc6a18bc4be",
     "cards/card_cohere_cuckoo_01_specs_en.png": "4f6766f42ad4dec41939407cb4c3a2a944d327c73a8a726bbf8872e069a59033",
     "cards/card_cohere_cuckoo_01_specs_ru.png": "a8b783a241f786a85976bca286efb8dab272d83bd698ab01b544f4e3ebf1343e",
     "cards/card_cohere_cuckoo_01b_specs_nano_en.png": "4bd82fef42e8b48ede6c52bfcb3712efe1c47be4930fefbee85bb04d3ef8e9a4",
@@ -185,8 +193,10 @@
     "cards/card_cohere_cuckoo_02_memory_ru.png": "ac0585178122aca2509a5ff5d51b457b8de9f4d243157853f38a7d4276d6ca9b",
     "cards/card_cohere_cuckoo_03_speed_gpu_en.png": "61384d9e12f4499db51606b78ca3f2b59c39144bde388915afcdd99a30caa006",
     "cards/card_cohere_cuckoo_03_speed_gpu_ru.png": "a3d56b0dc608474ed501619af8833d70b7634dab9e36f65b04017bb3d4c9135e",
-    "cards/card_cohere_cuckoo_03b_speed_cpu_en.png": "bccdba8225471362433cacf553ffdc4109f4f5749bd6879893cd90355fc23ff5",
-    "cards/card_cohere_cuckoo_03b_speed_cpu_ru.png": "9be588ae2aa56acf15992e34d37c4d41b2171599e806444aaf136d21f3dcf0dd",
+    "cards/card_cohere_cuckoo_03b_speed_cpu_x86_en.png": "0bb4378e88dd63ad47ccfcce5ee9a8356225325ec702b5f573d4ced613dec748",
+    "cards/card_cohere_cuckoo_03b_speed_cpu_x86_ru.png": "f1b7aa17ce9279c0084931246d2b366d69e6a58e4eb6381f943baaa6409d7895",
+    "cards/card_cohere_cuckoo_03c_speed_cpu_arm_en.png": "1feb1ea352446e709d6a5c8e9b8cae2286378d85c4f60f68942d1d7440953f09",
+    "cards/card_cohere_cuckoo_03c_speed_cpu_arm_ru.png": "d41b4b3cd910d04874a29c441c5dbf383dc2defe4566bfdb40563bf5815e25c3",
     "cards/card_cohere_cuckoo_04_open_asr_en.png": "82f9c05a1371e3d48abc386ee6dd93f082a968a5dfd6cfc9c7f975fa505d409a",
     "cards/card_cohere_cuckoo_04_open_asr_ru.png": "13dd63d2448d463a1c1be4613c3c30b216a77c615691cb2f1b4d4d30466f91ca",
     "cards/card_cohere_cuckoo_05_conversational_en.png": "48fba5a55e9b7c45e4ee5c1e0015970d17e3565dfbb9a1af138ec97b87948a18",

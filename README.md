@@ -28,9 +28,15 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 ![GPU Speed: Cohere Transcribe 2.0 & Nano (EN)](cards/card_cohere_cuckoo_03_speed_gpu_en.png)
 
-- **Pure CPU Speed (x86_64 AVX2 and ARM64 NEON):** without GPU or Python, C++17 AVX2 on 1 physical Intel Xeon core (2 threads) reaches 1.00x on 2.15B (2.33x faster than 16-bit BF16) and 3.80x on Nano (2.00x faster). On ARM64 NEON with SDOT (8 cores, measured on Apple M1 Max CPU), 2.15B reaches 15.7x (23.8x faster than BF16) and Nano reaches 33.1x (10.9x faster).
+- **Pure CPU Speed on x86_64 AVX2 (1 Physical Intel Xeon Core, 2 Threads):** without GPU or Python, standalone C++17 AVX2 accelerates 2.15B 2.33x to real-time parity (1.00x vs. 0.43x) and doubles Nano throughput 2.00x (3.80x vs. 1.90x; 3.59x on 1 thread).
 
-![Pure CPU Speed on x86_64 AVX2 and ARM64 NEON (EN)](cards/card_cohere_cuckoo_03b_speed_cpu_en.png)
+![Pure CPU Speed on x86_64 AVX2 (EN)](cards/card_cohere_cuckoo_03b_speed_cpu_x86_en.png)
+
+- **Pure CPU Speed on ARM64 NEON with SDOT (8 Cores, CPU Only):** C++17 ARM64 reaches 15.7x real-time on 2.15B (23.8x faster than 16-bit BF16) and 33.1x on Nano (10.9x faster; 12.4x on 1 core).
+
+![Pure CPU Speed on ARM64 NEON (EN)](cards/card_cohere_cuckoo_03c_speed_cpu_arm_en.png)
+
+*Why ARM64 CPU matters and why the gap is so wide: this C++17 ARM64 engine targets GPU-less ARM servers (AWS Graviton, Ampere), edge boards like Raspberry Pi 5, smartphones, and Windows ARM laptops, using Apple M1 Max CPU strictly as an 8-core ARM64 benchmark stand (on Mac, use the MLX Metal GPU engine). ARM64 provides 32 vector registers and a native single-instruction 8-bit dot product (SDOT), whereas PyTorch CPU lacks native BF16 matrix instructions on M1 and falls back to slow software conversion; even forced FP32 BLAS stays 3.77x to 5.26x slower while requiring 6x to 9x more RAM.*
 
 - **Open ASR Leaderboard v1.18.2 (69,884 Clips, 154.6 Hours, 0% Cutoffs):** across all 7 full public splits, data-free 1.15 GB Cuckoo 2.15B matches 16-bit at 4.40% vs. 4.39% (+0.01 pp), while 288 MB Cuckoo Nano lowers 7-split WER by 0.15 pp below published 16-bit Nano (5.07% vs. 5.22%) and beats our explicit English T4 control run on URGENT 2024 (8.70% vs. 8.94%).
 

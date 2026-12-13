@@ -132,11 +132,17 @@ For the flagship 2.15B build, Cuckoo cuts peak RAM 3.96x on Intel Xeon AVX2 (1.3
 
 On Apple M1 Max GPU, Cuckoo runs 2.05x faster than 16-bit FP16 on 2.15B and 2.81x faster on Nano, beating default BF16 by over 4x. On NVIDIA Tesla T4, native CUDA C++17 accelerates transcription 3.33x on 2.15B (with a 39x faster cold load) and 3.29x on Nano.
 
-![Pure CPU Speed on x86_64 AVX2 and ARM64 NEON (EN)](../cards/card_cohere_cuckoo_03b_speed_cpu_en.png)
+![Pure CPU Speed on x86_64 AVX2 (EN)](../cards/card_cohere_cuckoo_03b_speed_cpu_x86_en.png)
 
-*Figure 6. Pure CPU transcription speed (times real-time) without GPU acceleration on x86_64 AVX2 (Intel Xeon 2.0 GHz, 1 core / 2 threads) and ARM64 NEON with SDOT (8 cores on Apple M1 Max, CPU only, beam = 1).*
+*Figure 6. Pure CPU transcription speed (times real-time) without GPU acceleration on x86_64 AVX2 (Google Colab Intel Xeon 2.0 GHz, 1 physical core / 2 threads, beam = 1).*
 
-Without GPU or Python, integer SIMD kernels accelerate both architectures across all thread counts: C++17 AVX2 reaches real-time 1.00x on 2.15B (2.33x faster) and 3.80x on Nano (2.00x faster) on a single Xeon core, while ARM64 NEON with SDOT reaches 15.7x on 2.15B and 33.1x on Nano; full numbers appear in Tables 4.1 and 4.2 below.
+Without GPU or Python on a single physical Intel Xeon core, integer SIMD unpacking in standalone C++17 AVX2 accelerates the full 2.15B model 2.33x to real-time parity (1.00x vs. 0.43x) and doubles Nano throughput 2.00x (3.80x vs. 1.90x), cutting cold-load latency 3.7x to 5.3x at the same time.
+
+![Pure CPU Speed on ARM64 NEON (EN)](../cards/card_cohere_cuckoo_03c_speed_cpu_arm_en.png)
+
+*Figure 7. Pure CPU transcription speed (times real-time) without GPU acceleration on ARM64 NEON with SDOT (8 performance cores on Apple M1 Max CPU stand, beam = 1).*
+
+This separate ARM64 CPU benchmark represents GPU-less ARM deployments such as cloud ARM servers (AWS Graviton, Ampere), single-board computers (Raspberry Pi 5), smartphones, and Windows ARM laptops, using Apple M1 Max CPU strictly as an 8-core ARM64 reference stand (Mac users should run the MLX Metal GPU engine in Figure 5). Two hardware factors explain the 23.8x speedup on 2.15B and 10.9x speedup on Nano over official 16-bit BF16: first, ARM64 offers 32 vector registers and a native single-instruction signed 8-bit dot product (SDOT), whereas x86 AVX2 requires a 4-instruction sequence; second, PyTorch CPU lacks native BF16 matrix instructions on M1 and falls back to slow software conversion. Even when official PyTorch is forced into 32-bit FP32 BLAS (expanding 2.15B memory to 13.56 GB RAM), Cuckoo C++17 remains 5.26x faster on 2.15B and 3.77x faster on Nano; full figures appear in Tables 4.1 and 4.2 below.
 
 ### 4.1 GPU Head-to-Head Summary
 
