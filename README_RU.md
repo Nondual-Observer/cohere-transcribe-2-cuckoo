@@ -2,70 +2,84 @@
 
 [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Weights-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) [![License](https://img.shields.io/badge/License-Non--Commercial%20Research%20v1.0-orange.svg)](LICENSE)
 
-**[English README](README.md)** · **[Статья (RU)](article/ARTICLE_RU.md)** · **[Article (EN)](article/ARTICLE_EN.md)** · **[Веса на Hugging Face](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo)** · **[Коллекция Cuckoo](https://huggingface.co/collections/Nondual-Observer/dot-cuckoo-data-free-4-bit-models-6b1d06c171bfb89b06c3bdc4)** · **[Спецификация .sph](docs/SPH_V30_COHERE_SPEC.md)** · **[Датасеты и лицензии](DATASETS_AND_LICENSES.md)**
+**[English README](README.md)** · **[Статья (RU)](article/ARTICLE_RU.md)** · **[Article (EN)](article/ARTICLE_EN.md)** · **[Веса 2.15B (HF)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo)** · **[Веса Nano (HF)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo)** · **[Коллекция Cuckoo](https://huggingface.co/collections/Nondual-Observer/dot-cuckoo-data-free-4-bit-models-6b1d06c171bfb89b06c3bdc4)** · **[Спецификация .sph](docs/SPH_V30_COHERE_SPEC.md)** · **[Датасеты и лицензии](DATASETS_AND_LICENSES.md)**
 
 > **Автор:** И. М. Жук ([ORCID 0009-0003-1670-8388](https://orcid.org/0009-0003-1670-8388)) · **Базовые модели:** [CohereLabs/cohere-transcribe-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (2,15 млрд, Apache-2.0) и [CohereLabs/cohere-transcribe-2.0-nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (456 млн, Apache-2.0)  
-> **Веса:** [Hugging Face](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) (`cohere_transcribe_2_cuckoo.sph`, `cohere_transcribe_2_nano_cuckoo.sph`)  
+> **Веса:** [репозиторий 2.15B](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) (`cohere_transcribe_2_cuckoo.sph`) и [репозиторий Nano](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo) (`cohere_transcribe_2_nano_cuckoo.sph`)  
 > **Теория (ТНР):** [Том I: 2612.00140v1](https://hexagonmath.org/abs/2612.00140v1) · [Том II: 2612.00141v1](https://hexagonmath.org/abs/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643)  
 > **Лицензия:** Cuckoo Non-Commercial Research License v1.0 ([LICENSE](LICENSE)). **No patent license is granted for commercial use.**  
-> **Патентные заявки РФ (ФИПС):** № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007.
+> **Патентные заявки РФ (ФИПС):** № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007, № 2026138397, № 2026138399.
 
-Cohere Transcribe 2.0 Cuckoo переводит обе версии модели распознавания речи Cohere Transcribe 2.0 (2,15 млрд параметров) и Cohere Transcribe 2.0 Nano (456 млн параметров, 14 языков) в автономные 4-битные контейнеры без дообучения и без калибровочного аудио. Внутри единого файла `.sph` хранятся сжатые веса, свёрнутые в FP64 нормы BatchNorm, точные FP32 мел-фильтры и полный словарь на 16 384 токена, а расчёты без 16-битной распаковки идут на Apple Silicon (MLX Metal), NVIDIA GPU (нативный CUDA C++17) и чистом CPU (C++17). Подробный разбор, структура скрытых каналов энкодера и полные протоколы приведены в [статье релиза](article/ARTICLE_RU.md).
+Cohere Transcribe 2.0 Cuckoo переводит обе версии модели распознавания речи Cohere Transcribe 2.0 (2,15 млрд параметров) и Cohere Transcribe 2.0 Nano (456 млн параметров, 14 языков) в автономные 4-битные контейнеры без дообучения и без калибровочного аудио. Внутри единого файла `.sph` хранятся сжатые веса, свёрнутые в FP64 нормы BatchNorm, точные FP32 мел-фильтры и полный словарь на 16 384 токена, а расчёты на месте без распаковки идут на Apple Silicon (MLX Metal), NVIDIA GPU (CUDA C++17) и чистом CPU (C++17 AVX2 / NEON). Подробный разбор, структура скрытых каналов энкодера и полные протоколы приведены в [статье релиза](article/ARTICLE_RU.md).
 
-![Спецификации моделей: 16-bit BF16, Cuckoo Nano и Cuckoo 2.15B](cards/card_cohere_cuckoo_01_specs_ru.png)
+![Спецификации модели: Cohere Transcribe 2.0 (2.15B)](cards/card_cohere_cuckoo_01_specs_ru.png)
 
-- **Память на GPU и CPU:** на NVIDIA Tesla T4 нативный движок CUDA C++17 сокращает пиковую видеопамять версии 2.15B в 3,48 раза: с 4,89 ГБ (официальный PyTorch FP16) до 1,41 ГБ. На Apple M1 Max против официального transformers 5.27 PyTorch MPS пиковая видеопамять падает в 3,33 раза для 2.15B (с 5,17 до 1,55 ГБ) и в 3,24 раза для Nano (с 1,85 до 0,57 ГБ). На чистом CPU C++17 (без видеокарты и без Python) расход ОЗУ снижается в 3,62 раза для 2.15B (с 5,02 до 1,39 ГБ) и в 3,21 раза для Nano (с 1,58 до 0,49 ГБ).
+*Старшая модель Cohere Transcribe 2.0 (2.15B) сжимается с 4,30 ГБ в 16-bit BF16 до единого файла 1,15 ГБ (в 3,74 раза компактнее) при защите лишь трёх структурных якорей и без калибровочных данных.*
+
+![Спецификации модели: Cohere Transcribe 2.0 Nano (456M)](cards/card_cohere_cuckoo_01b_specs_nano_ru.png)
+
+*Компактная Cohere Transcribe 2.0 Nano (456M) уменьшается с 0,91 ГБ до 288 МБ (в 3,16 раза) за счёт data-free подгонки масштаба ALS-5 и 8-битной защиты слоёв conv.pw2 и 4-слойного декодера.*
+
+- **Память на GPU (Tesla T4 и Apple M1 Max):** на NVIDIA Tesla T4 нативный движок CUDA C++17 снижает пиковую видеопамять в 3,48 раза для 2.15B (с 4,89 до 1,41 ГБ) и в 2,42 раза для Nano (с 1,27 до 0,52 ГБ) против официального 16-bit PyTorch FP16. На Apple M1 Max против официального transformers 5.27 PyTorch MPS пиковая видеопамять падает в 3,33 раза для 2.15B и в 3,24 раза для Nano.
 
 ![Рабочая память на NVIDIA Tesla T4 и Apple M1 Max (RU)](cards/card_cohere_cuckoo_02_memory_ru.png)
 
-- **Скорость работы и холодный старт:** на NVIDIA Tesla T4 нативный движок CUDA C++17 работает в 3,33 раза быстрее официального 16-bit PyTorch FP16 (49,7x против 14,9x реального времени) при загрузке в 39 раз быстрее (1,39 с вместо 54,3 с). На Apple M1 Max движок Cuckoo MLX обгоняет официальный PyTorch MPS FP16 в 2,05 раза на 2.15B (42,7x против 20,8x, и в 4,57 раза против штатного BF16 на 9,4x) и в 2,81 раза на Nano (108,6x против 38,6x, и в 4,02 раза против BF16 на 27,0x). На чистом CPU C++17 (8 потоков) Cuckoo быстрее штатного BF16 PyTorch в 3,26 раза на 2.15B (2,15x против 0,66x) и в 2,49 раза на Nano (7,59x против 3,05x, а на одном ядре 3,70x против 1,73x).
+- **Скорость на GPU и холодный старт:** на Tesla T4 нативный движок CUDA C++17 обгоняет 16-bit PyTorch FP16 в 3,33 раза на 2.15B (49,7x против 14,9x реального времени, старт в 39 раз быстрее) и в 3,29 раза на Nano (81,4x против 24,7x). На Apple M1 Max движок Cuckoo MLX быстрее официального PyTorch MPS FP16 в 2,05 раза на 2.15B и в 2,81 раза на Nano, а против штатного BF16 выигрывает более чем в 4 раза.
 
 ![Скорость GPU на NVIDIA Tesla T4 и Apple M1 Max (RU)](cards/card_cohere_cuckoo_03_speed_ru.png)
 
-- **Память на чистом CPU (без GPU и без Python):** на процессоре Apple M1 Max против официального transformers 5.27 PyTorch BF16 автономный движок C++17 сокращает пиковое ОЗУ в 3,62 раза для 2.15B (с 5,02 до 1,39 ГБ) и в 3,21 раза для Nano (с 1,58 до 0,49 ГБ на 8 потоках и на 1 ядре).
+- **Память на чистом CPU (Colab x86_64 AVX2 и Apple M1 Max NEON):** без видеокарты и без Python автономный движок C++17 сокращает пиковое ОЗУ на Intel Xeon в Google Colab в 3,96 раза для 2.15B (1,36 против 5,36 ГБ) и в 4,23 раза для Nano (0,47 против 1,97 ГБ). На Apple M1 Max ОЗУ снижается в 3,62 раза для 2.15B и в 3,21 раза для Nano.
 
 ![Рабочая память на чистом CPU C++17 (RU)](cards/card_cohere_cuckoo_06_cpu_memory_ru.png)
 
-- **Скорость на чистом CPU (C++17 NEON / AVX2):** на 8 потоках без видеокарты Cuckoo 2.15B работает в 3,26 раза быстрее официального 16-bit PyTorch BF16 (2,15x против 0,66x), Nano быстрее в 2,49 раза (7,59x против 3,05x), а на одном ядре Cuckoo Nano быстрее в 2,14 раза (3,70x против 1,73x в 0,49 ГБ ОЗУ).
+- **Скорость на чистом CPU (Colab x86_64 AVX2 и Apple M1 Max NEON):** на сервере Intel Xeon в Google Colab (1 физическое ядро, 2 потока) чистый C++17 AVX2 быстрее официального 16-bit PyTorch BF16 на обеих моделях: 0,48x против 0,43x на 2.15B и 2,41x против 1,90x на Nano (2,22x против 1,91x на 1 потоке). На Apple M1 Max (8 потоков) Cuckoo быстрее в 3,26 раза на 2.15B (2,15x против 0,66x) и в 2,49 раза на Nano (7,59x против 3,05x; 3,70x против 1,73x на 1 ядре).
 
 ![Скорость на чистом CPU C++17 (RU)](cards/card_cohere_cuckoo_07_cpu_speed_ru.png)
 
-- **Полные тесты Open ASR Leaderboard v1.18.2 (9 сплитов, 71 184 записи, 162,1 часа, 0% обрывов):** по всем 7 официальным открытым сплитам лидерборда data-free сборка Cuckoo 2.15B (1,15 ГБ) показывает среднюю ошибку 4,40% против 4,39% у 16-битного оригинала объёмом 4,30 ГБ (+0,01 п.п.), обходя 16-bit на VoxPopuli (1,31% против 1,34%), Earnings-22 (4,17% против 4,27%) и Monsoon (2,73% против 2,75%) при точной ничьей на 100-часовом SPGISpeech (1,98%). Сборка Cuckoo Nano (288 МБ) набирает 5,07% по тем же 7 сплитам на скорости 54 – 114x реального времени в Apple Silicon.
+- **Open ASR Leaderboard v1.18.2 (версия 2.15B, 69 884 записи, 154,6 ч, 0% обрывов):** по всем 7 открытым сплитам лидерборда data-free Cuckoo 2.15B (1,15 ГБ) держит 4,40% против 4,39% у 4,30 ГБ 16-битного оригинала (+0,01 п.п.), выигрывая VoxPopuli, Earnings-22 и Monsoon при точной ничьей 1,98% на 100-часовом SPGISpeech.
 
-![Бенчмарки Open ASR Leaderboard v1.18.2 (RU)](cards/card_cohere_cuckoo_04_open_asr_ru.png)
+![Бенчмарки Open ASR Leaderboard v1.18.2: 2.15B (RU)](cards/card_cohere_cuckoo_04_open_asr_ru.png)
 
-- **Живая диалоговая речь и акценты (425 записей, 15 367 слов):** на едином стенде Apple M1 Max по трём открытым диалоговым корпусам (Monsoon-US, акценты LIVA и 41-минутные интервью CORAAL) Cuckoo 2.15B снижает среднюю ошибку на 0,17 п.п. ниже 16-битного оригинала (6,67% против 6,84%, ноль петель). Cuckoo Nano держит 7,77% против 7,66% у 16-bit Nano и обходит 16-bit Nano на CORAAL (8,45% против 8,50%). В стресс-тесте на 50 клипах тишины и шума без внешнего VAD версия 2.15B выдаёт чистую пустую строку на 48 из 50 записей (96%).
+- **Open ASR Leaderboard v1.18.2 (версия Nano 456M, 69 884 записи, 154,6 ч, 0% обрывов):** относительно опубликованного Cohere среднего по 7 сплитам для 16-bit Nano (5,22%) наша 288 МБ сборка Cuckoo Nano снижает ошибку на 0,15 п.п. до 5,07%, повторяя SPGISpeech (2,18%) и VoxPopuli (1,60%), обходя GigaSpeech (7,32% против 7,33%) и улучшая шумный URGENT 2024 как против таблицы лидерборда (8,70% против 9,82%), так и против нашего контрольного прогона 16-bit Nano с явным `language=en` на Tesla T4 (8,70% против 8,94%).
 
-![Живая речь и акценты: 3 открытых набора (RU)](cards/card_cohere_cuckoo_05_conversational_ru.png)
+![Бенчмарки Open ASR Leaderboard v1.18.2: Nano 456M (RU)](cards/card_cohere_cuckoo_04b_open_asr_nano_ru.png)
+
+- **Живая речь и акценты (версия 2.15B, 425 записей, 15 367 слов):** на едином стенде Apple M1 Max по трём открытым диалоговым корпусам (Monsoon-US, LIVA Accented и 41-минутные интервью CORAAL) Cuckoo 2.15B снижает среднюю ошибку на 0,17 п.п. ниже 16-битного оригинала (6,67% против 6,84%, ноль петель). На 50 клипах тишины и шума без внешнего детектора речи Cuckoo 2.15B выдаёт чистую пустую строку в 48 из 50 случаев (96%).
+
+![Живая речь и акценты: 2.15B (RU)](cards/card_cohere_cuckoo_05_conversational_ru.png)
+
+- **Живая речь и акценты (версия Nano 456M, 425 записей, 15 367 слов):** на тех же трёх диалоговых корпусах 288 МБ Cuckoo Nano идёт в пределах 0,11 п.п. от 912 МБ 16-bit Nano (7,77% против 7,66%) и опережает 16-bit Nano на длинных интервью CORAAL (8,45% против 8,50%).
+
+![Живая речь и акценты: Nano 456M (RU)](cards/card_cohere_cuckoo_05b_conversational_nano_ru.png)
 
 ## Сводка Open ASR Leaderboard v1.18.2 (100% сплиты, beam = 1)
 
-| Сплит Open ASR (100%) | Записей | Аудио (ч) | Оригинал 16-bit 2.15B ↓ | **Cuckoo 2.15B (1,15 ГБ) ↓** | **Cuckoo Nano (288 МБ) ↓** | Петли (2.15B / Nano) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| AMI-Cleaned | 7 715 | 7,98 | 6,52% | **6,54%** | 7,73% | 2 / **0** |
-| Earnings-22-Cleaned-AA | 341 | 1,92 | 4,27% | **4,17%** | 5,07% | **0** / **0** |
-| GigaSpeech-Cleaned | 18 757 | 35,14 | 7,11% | **7,15%** | 7,32% | 8 / 6 |
-| SPGISpeech (режим clean) | 39 341 | 100,00 | 1,98% | **1,98%** | 2,18% | **0** / **0** |
-| URGENT 2024 (шум) | 1 000 | 1,92 | 6,77% | **6,91%** | 8,70% | **0** / **0** |
-| Monsoon Indian EN | 2 102 | 5,62 | 2,75% | **2,73%** | 2,89% | 4 / 4 |
-| VoxPopuli-Cleaned-AA | 628 | 1,98 | 1,34% | **1,31%** | 1,60% | **0** / **0** |
-| **Среднее по 7 открытым** | **69 884** | **154,56** | **4,39%** | **4,40%** | **5,07%** | **14 / 10** |
-| URGENT 2024 Clean | 1 000 | 1,92 | н/д | **3,86%** | 4,21% | **0** / **0** |
-| VoiceCodeBench (35 – 123 с) | 300 | 5,59 | н/д | **6,91%** | 7,49% | **0** / **0** |
+| Сплит Open ASR (100%) | 16-bit 2.15B ↓ | **Cuckoo 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo Nano ↓** |
+| :--- | :---: | :---: | :---: | :---: |
+| AMI-Cleaned (7 715) | 6,52% | **6,54%** | 7,70% | 7,73% |
+| Earnings-22-Cleaned-AA (341) | 4,27% | **4,17%** | 5,05% | 5,07% |
+| GigaSpeech-Cleaned (18 757) | 7,11% | **7,15%** | 7,33% | **7,32%** |
+| SPGISpeech clean (39 341) | 1,98% | **1,98%** | 2,18% | **2,18%** |
+| URGENT 2024 шум (1 000) | 6,77% | **6,91%** | 9,82% (8,94%*) | **8,70%** |
+| Monsoon Indian EN (2 102) | 2,75% | **2,73%** | 2,85% | 2,89% |
+| VoxPopuli-Cleaned-AA (628) | 1,34% | **1,31%** | 1,60% | **1,60%** |
+| **Среднее по 7 открытым (69 884)** | **4,39%** | **4,40%** | **5,22% (5,09%*)** | **5,07%** |
+| URGENT 2024 Clean (1 000) | н/д | **3,86%** | н/д | 4,21% |
+| VoiceCodeBench (300) | н/д | **6,91%** | н/д | 7,49% |
 
-*Официальный подсчёт Hugging Face Open ASR Leaderboard v1.18.2 (`kaldialign` со склейкой составных слов, штатный английский нормализатор, режим clean на SPGISpeech и verbatim на остальных сплитах по протоколу Cohere PR #325), жадный режим (beam = 1), ноль обрывов на лимите генерации по всем 142 368 прогонам. Полные протоколы приведены в [статье](article/ARTICLE_RU.md) и [`METRICS_CERTIFICATE.json`](verification/METRICS_CERTIFICATE.json).*
+*Официальный подсчёт Hugging Face Open ASR Leaderboard v1.18.2 (`kaldialign` со склейкой составных слов, штатный английский нормализатор, режим clean на SPGISpeech и verbatim на остальных сплитах по протоколу Cohere PR #325), жадный режим (beam = 1), 0% здоровых обрывов на всех 142 368 прогонах. Колонки 16-bit 2.15B и 16-bit Nano приведены по опубликованным таблицам Open ASR v1.18 от Cohere; знаком `*` отмечен наш контрольный прогон 16-bit Nano на Tesla T4 с явным `language=en` на URGENT 2024 (8,94% WER, среднее по 7 сплитам 5,09% против 5,07% у Cuckoo Nano). Полный протокол в [`METRICS_CERTIFICATE.json`](verification/METRICS_CERTIFICATE.json).*
 
 ## Диалоговые корпуса и проверка на 14 языках
 
-| Набор (100% сплит) | Записей | Метрика | 16-bit 2.15B ↓ | **Cuckoo 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo Nano ↓** |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Monsoon-US (диалоги) | 382 | WER | 2,96% | **2,90%** | 3,17% | 3,31% |
-| LIVA Accented (3 акцента) | 39 | WER | 9,86% | **9,38%** | 11,30% | 11,54% |
-| CORAAL DCB/VLD (41 мин) | 4 | WER | 7,69% | 7,73% | 8,50% | **8,45%** |
-| **Среднее по 3 наборам** | **425** | **WER** | **6,84%** | **6,67%** | **7,66%** | **7,77%** |
-| Эталон 28 клипов (14 языков) | 28 | CER к NeMo | 0,000% | 0,610% (21/28) | 0,000% | 0,451% (19/28) |
+| Набор (100% сплит) | 16-bit 2.15B ↓ | **Cuckoo 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo Nano ↓** |
+| :--- | :---: | :---: | :---: | :---: |
+| Monsoon-US (382 клипа, WER) | 2,96% | **2,90%** | 3,17% | 3,31% |
+| LIVA Accented (39 реплик, WER) | 9,86% | **9,38%** | 11,30% | 11,54% |
+| CORAAL DCB/VLD (41 мин, WER) | 7,69% | 7,73% | 8,50% | **8,45%** |
+| **Среднее по 3 наборам** | **6,84%** | **6,67%** | **7,66%** | **7,77%** |
+| Эталон 28 клипов (14 языков, CER) | 0,000% (28/28) | 0,610% (21/28) | 0,000% (28/28) | 0,451% (19/28) |
 
-*Все 4 модели замерены в одинаковых условиях на Apple M1 Max в режиме verbatim с пунктуацией. Опциональный режим конвертера с калибровкой по Холецкому (`--h64-gptq`, 116 непересекающихся валидационных клипов) поднимает точное совпадение 2.15B на 14 языках до 25/28 (0,098% CER) и снижает среднюю ошибку на 3 диалоговых наборах до 6,61% (VoiceCodeBench 6,60%), но ухудшает деловые звонки Earnings-22 на +0,20 п.п.; поэтому в релиз выпущены полностью data-free контейнеры.*
+*Все 4 модели замерены в одинаковых условиях на Apple M1 Max в режиме verbatim с пунктуацией; CER на 28 эталонных клипах 14 языков посчитан к собственному эталону NeMo каждой базовой модели (`tests/samples.json`). Опциональный режим конвертера (`--h64-gptq`, 116 непересекающихся валидационных клипов) поднимает совпадение 2.15B до 25/28 (0,098% CER) и снижает диалоговый WER до 6,61%, но ухудшает деловые звонки Earnings-22 на +0,20 п.п.; поэтому в релиз выпущены полностью data-free контейнеры.*
 
 ## Файлы весов
 
@@ -77,7 +91,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 ## Движки и быстрый старт
 
 - **Apple Silicon (MLX Metal):** macOS с 8 – 16 ГБ ОЗУ, `pip install -r requirements-mlx.txt`, прямые Metal-ядра без распаковки.
-- **NVIDIA GPU (CUDA C++17):** Linux или Windows от 2 ГБ VRAM (Nano) или от 4 ГБ VRAM (2.15B), сборка через `CMakeLists.txt` с CUDA Toolkit.
+- **NVIDIA GPU (CUDA C++17):** Linux или Windows от 1 ГБ VRAM (Nano) или от 2 ГБ VRAM (2.15B), сборка через `CMakeLists.txt` с CUDA Toolkit.
 - **Чистый CPU (C++17, без GPU):** без Python, сборка через CMake для x86_64 (AVX2) и ARM64 (NEON), число потоков задаётся ключом `-t`.
 
 ```bash
@@ -141,4 +155,4 @@ cmake -S . -B /tmp/cohere_build -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp
 
 ## Лицензия и патентное уведомление
 
-Код движков, формат контейнера `.sph`, конвертер и сжатые веса распространяются по лицензии **Cuckoo Non-Commercial Research License v1.0** ([LICENSE](LICENSE)) строго для некоммерческих исследований и личной оценки. **No patent license is granted for commercial use.** Приоритет защищён патентными заявками РФ (ФИПС) № 2026137954, № 2026137952, № 2026138012, № 2026138010 и № 2026138007. Атрибуция базовых моделей CohereLabs/cohere-transcribe-2.0 и CohereLabs/cohere-transcribe-2.0-nano (Apache-2.0) сохранена в [DATASETS_AND_LICENSES.md](DATASETS_AND_LICENSES.md).
+Код движков, формат контейнера `.sph`, конвертер и сжатые веса распространяются по лицензии **Cuckoo Non-Commercial Research License v1.0** ([LICENSE](LICENSE)) строго для некоммерческих исследований и личной оценки. **No patent license is granted for commercial use.** Приоритет защищён патентными заявками РФ (ФИПС) № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007, № 2026138397 и № 2026138399. Атрибуция базовых моделей CohereLabs/cohere-transcribe-2.0 и CohereLabs/cohere-transcribe-2.0-nano (Apache-2.0) сохранена в [DATASETS_AND_LICENSES.md](DATASETS_AND_LICENSES.md).

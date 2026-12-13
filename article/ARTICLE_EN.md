@@ -4,9 +4,9 @@
 **Publication Date:** December 13, 2026  
 **Document:** Main release article for Cohere Transcribe 2.0 Cuckoo (2.15B and Nano 456M data-free spherical builds, encoder connectome forensics, Open ASR Leaderboard v1.18.2 verification, conversational speech evaluation, and GPU/CPU memory and speed benchmarks)  
 **Format Specification:** [SPH_V30_COHERE_SPEC.md](../docs/SPH_V30_COHERE_SPEC.md) · **Русская версия:** [ARTICLE_RU.md](ARTICLE_RU.md)  
-**Repositories:** [GitHub: Nondual-Observer/cohere-transcribe-2-cuckoo](https://github.com/Nondual-Observer/cohere-transcribe-2-cuckoo) · [Hugging Face: Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo)  
+**Repositories:** [GitHub](https://github.com/Nondual-Observer/cohere-transcribe-2-cuckoo) · [Hugging Face 2.15B](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) · [Hugging Face Nano](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo)  
 **Theoretical Foundation (DOT):** *Distinction Observable Theory* ([Part I: 2612.00140v1](https://hexagonmath.org/abs/2612.00140v1) · [Part II: 2612.00141v1](https://hexagonmath.org/abs/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643))  
-**Russian Patent Applications (FIPS):** No. 2026137954, No. 2026137952, No. 2026138012, No. 2026138010, No. 2026138007.
+**Russian Patent Applications (FIPS):** No. 2026137954, No. 2026137952, No. 2026138012, No. 2026138010, No. 2026138007, No. 2026138397, No. 2026138399.
 
 ---
 
@@ -14,20 +14,20 @@
 
 Cohere Transcribe 2.0 (2.15B parameters) and its compact sibling Cohere Transcribe 2.0 Nano (456M parameters) lead the Hugging Face Open ASR Leaderboard across 14 languages while suppressing hallucinations on silent audio. In native 16-bit BF16 precision, however, the flagship model occupies 4.30 GB on disk, demands nearly 5 GB of GPU memory at runtime, and takes over 50 seconds to initialize in PyTorch on entry-level GPUs. At the same time, practitioners quickly discovered that standard uniform 4-bit quantization degrades this architecture sharply due to extreme outliers inside feed-forward down-projections and folded BatchNorm channels.
 
-This work packages both Cohere Transcribe 2.0 (2.15B) and Cohere Transcribe 2.0 Nano (456M) into standalone, 100% data-free 4-bit `.sph` containers without fine-tuning or calibration audio. Every weight matrix, float64-folded BatchNorm layer, exact FP32 Slaney mel filterbank, and the complete 16,384-token SentencePiece vocabulary live inside one binary file, executed directly without 16-bit unpacking across Apple Silicon (MLX Metal), NVIDIA GPUs (native CUDA C++17), and pure CPU (C++17).
+This work packages both Cohere Transcribe 2.0 (2.15B) and Cohere Transcribe 2.0 Nano (456M) into standalone, 100% data-free 4-bit `.sph` containers without fine-tuning or calibration audio. Every weight matrix, float64-folded BatchNorm layer, exact FP32 Slaney mel filterbank, and the complete 16,384-token SentencePiece vocabulary live inside one binary file, executed directly without 16-bit unpacking across Apple Silicon (MLX Metal), NVIDIA GPUs (native CUDA C++17), and pure CPU (C++17 AVX2 / NEON).
 
-We evaluated three model variants across three hardware environments: NVIDIA Tesla T4 (CUDA), Apple M1 Max (32 GB unified memory, Metal), and pure CPU C++17 on Apple M1 Max ARM64 without GPU acceleration.
+We evaluated all four builds across four hardware environments: NVIDIA Tesla T4 (CUDA), Apple M1 Max GPU (32 GB unified memory, Metal), Google Colab Intel Xeon 2.0 GHz x86_64 AVX2 CPU (1 physical core, 2 threads), and Apple M1 Max ARM64 NEON CPU without GPU acceleration.
 
-- **16-bit:** original unquantized Cohere Transcribe 2.0 (4.30 GB) and Nano (0.91 GB) running in the official Hugging Face transformers 5.27 PyTorch engine on NVIDIA Tesla T4 (CUDA FP16) and Apple M1 Max (MPS FP16/BF16 and CPU BF16);
+- **16-bit (2.15B and Nano):** original unquantized Cohere Transcribe 2.0 (4.30 GB) and Cohere Transcribe 2.0 Nano (0.91 GB) running in the official Hugging Face transformers 5.27 PyTorch engine across Tesla T4 (CUDA FP16), Apple M1 Max (MPS FP16/BF16 and CPU BF16), and Google Colab Intel Xeon (CPU BF16);
 - **Cuckoo 2.15B:** data-free spherical 4-bit container `cohere_transcribe_2_cuckoo.sph` weighing 1.15 GB (3.74x smaller than 16-bit);
 - **Cuckoo Nano:** data-free spherical 4-bit container `cohere_transcribe_2_nano_cuckoo.sph` weighing 288 MB (3.16x smaller than 16-bit).
 
 **Summary of verified results:**
 
-1. **Memory reduction across GPU and CPU.** On NVIDIA Tesla T4, native CUDA C++17 lowers 2.15B peak VRAM 3.48x from 4.89 GB down to 1.41 GB. On Apple M1 Max against official transformers 5.27 PyTorch MPS, peak GPU memory drops 3.33x for 2.15B (5.17 GB to 1.55 GB) and 3.24x for Nano (1.85 GB to 0.57 GB). On pure C++17 CPU without Python, peak host RAM drops 3.62x for 2.15B (5.02 GB to 1.39 GB) and 3.21x for Nano (1.58 GB to 0.49 GB).
-2. **GPU speedup and near-instant startup.** On Tesla T4, native CUDA C++17 runs 3.33x faster than 16-bit (49.7x vs. 14.9x real-time) and loads 39x faster. On Apple M1 Max GPU, Cuckoo MLX beats official PyTorch MPS FP16 by 2.05x for 2.15B and by 2.81x for Nano, and runs over 4x faster than default BF16.
-3. **Pure CPU speedup without GPU or Python.** On Apple M1 Max CPU against official PyTorch BF16, the standalone C++17 NEON/AVX2 engine runs 3.26x faster for 2.15B on 8 threads, 2.49x faster for Nano on 8 threads, and 2.14x faster for Nano on a single core.
-4. **Full Open ASR parity and conversational lead.** Across all 7 public splits of Open ASR Leaderboard v1.18.2 (69,884 clips, 154.6 hours, zero ceiling cutoffs), data-free Cuckoo 2.15B matches the 16-bit original at 4.40% vs. 4.39% average WER (+0.01 pp), winning 3 of 7 splits and tying 100-hour SPGISpeech at 1.98%. Across 3 open conversational and accented English corpora (425 recordings, 15,367 words), Cuckoo 2.15B lowers average WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops).
+1. **GPU memory and speed gains on both models.** On NVIDIA Tesla T4, native CUDA C++17 reduces peak VRAM 3.48x for 2.15B and 2.42x for Nano while running 3.33x faster for 2.15B and 3.29x faster for Nano against the official 16-bit baseline. On Apple M1 Max GPU, Cuckoo MLX cuts peak GPU memory 3.33x for 2.15B and 3.24x for Nano while running 2.05x and 2.81x faster than 16-bit FP16.
+2. **Pure CPU memory and speed on x86_64 and ARM64.** Without GPU or Python, standalone C++17 cuts peak host RAM 3.96x for 2.15B and 4.23x for Nano on Google Colab Intel Xeon AVX2 while outperforming official 16-bit PyTorch BF16 on both models. On Apple M1 Max CPU, peak RAM drops 3.62x and 3.21x while running 3.26x faster for 2.15B and 2.49x faster for Nano.
+3. **Full Open ASR parity on 2.15B and win on Nano.** Across all 7 public splits of Open ASR Leaderboard v1.18.2 (69,884 clips, zero ceiling cutoffs), data-free Cuckoo 2.15B matches 16-bit at 4.40% vs. 4.39% (+0.01 pp). On the same 7 splits, 288 MB Cuckoo Nano lowers average WER by 0.15 pp below published 16-bit Nano (5.07% vs. 5.22%), and also beats our explicit English Tesla T4 control run of 16-bit Nano on noisy URGENT 2024 (8.70% vs. 8.94%).
+4. **Conversational and accented English.** Across 3 open dialogue and accented corpora (425 recordings, 15,367 words), Cuckoo 2.15B lowers mean WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops), while Cuckoo Nano tracks 16-bit Nano closely (7.77% vs. 7.66%) and wins on CORAAL (8.45% vs. 8.50%).
 
 ---
 
@@ -35,9 +35,13 @@ We evaluated three model variants across three hardware environments: NVIDIA Tes
 
 Each `.sph` file follows the SPH3V30 v3.0 specification ([SPH_V30_COHERE_SPEC.md](../docs/SPH_V30_COHERE_SPEC.md)) and bundles all acoustic and linguistic assets needed for offline execution.
 
-![Model Specifications: 16-bit BF16, Cuckoo Nano, and Cuckoo 2.15B](../cards/card_cohere_cuckoo_01_specs_en.png)
+![Model Specifications: Cohere Transcribe 2.0 (2.15B)](../cards/card_cohere_cuckoo_01_specs_en.png)
 
-*Figure 1. Architectural specifications of 16-bit BF16, Cuckoo Nano (456M), and Cuckoo 2.15B.*
+*Figure 1a. Architectural specifications of 16-bit, standard 4-bit, and Cuckoo 2.15B (1.15 GB, 27% of original weight size).*
+
+![Model Specifications: Cohere Transcribe 2.0 Nano (456M)](../cards/card_cohere_cuckoo_01b_specs_nano_en.png)
+
+*Figure 1b. Architectural specifications of 16-bit, standard 4-bit, and Cuckoo Nano 456M (288 MB, 32% of original weight size).*
 
 ### 2.1 Why Standard 4-Bit Quantization Fails on Cohere Transcribe 2.0
 
@@ -75,38 +79,50 @@ Because zero-data spherical quantization preserves out-of-distribution generaliz
 
 All 9 public splits were evaluated at 100% split coverage under greedy decoding with a 512-token cap per 35-second window (beam = 1) following the exact Hugging Face Open ASR Leaderboard v1.18.2 and Cohere PR #325 protocol: `clean` transcript mode on SPGISpeech, `verbatim` mode with punctuation on all other splits, official English text normalization, and `kaldialign` edit distance with compound-word merging.
 
-![Open ASR Leaderboard v1.18.2 Benchmarks (EN)](../cards/card_cohere_cuckoo_04_open_asr_en.png)
+![Open ASR Leaderboard v1.18.2 Benchmarks: 2.15B (EN)](../cards/card_cohere_cuckoo_04_open_asr_en.png)
 
-*Figure 2. Full-split WER on the four highest-variance Open ASR Leaderboard benchmarks and the 7-split public average (beam = 1, zero healthy cutoffs).*
+*Figure 2a. Full-split WER for Cohere Transcribe 2.0 (2.15B): official 16-bit vs. data-free 1.15 GB Cuckoo 2.15B (4.39% vs. 4.40% 7-split average, zero cutoffs).*
 
-| Open ASR Split (100%) | Samples | Audio (h) | Official 16-bit 2.15B ↓ | Cuckoo 2.15B (1.15 GB) ↓ | Cuckoo Nano (288 MB) ↓ | Loops (2.15B / Nano) | Speed (2.15B T4 / Nano M1) |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| AMI-Cleaned | 7,715 | 7.98 | 6.52% | **6.54%** | 7.73% | 2 / **0** | 30.6x / 53.8x |
-| Earnings-22-Cleaned-AA | 341 | 1.92 | 4.27% | **4.17%** | 5.07% | **0** / **0** | 43.9x / 101.2x |
-| GigaSpeech-Cleaned | 18,757 | 35.14 | 7.11% | **7.15%** | 7.32% | 8 / 6 | 36.3x / 66.6x |
-| SPGISpeech (clean) | 39,341 | 100.00 | 1.98% | **1.98%** | 2.18% | **0** / **0** | 40.3x / 82.2x |
-| URGENT 2024 (noisy) | 1,000 | 1.92 | 6.77% | **6.91%** | 8.70% | **0** / **0** | 39.7x / 71.3x |
-| Monsoon Indian EN | 2,102 | 5.62 | 2.75% | **2.73%** | 2.89% | 4 / 4 | 43.2x / 84.0x |
-| VoxPopuli-Cleaned-AA | 628 | 1.98 | 1.34% | **1.31%** | 1.60% | **0** / **0** | 44.4x / 91.6x |
-| **7-Split Public Avg** | **69,884** | **154.56** | **4.39%** | **4.40%** | **5.07%** | **14 / 10** | **30.6 – 44.4x / 54 – 101x** |
-| URGENT 2024 Clean | 1,000 | 1.92 | n/a | **3.86%** | 4.21% | **0** / **0** | 39.1x / 71.1x |
-| VoiceCodeBench (35 – 123 s) | 300 | 5.59 | n/a | **6.91%** | 7.49% | **0** / **0** | 44.8x / 114.3x |
+![Open ASR Leaderboard v1.18.2 Benchmarks: Nano 456M (EN)](../cards/card_cohere_cuckoo_04b_open_asr_nano_en.png)
 
-*Note: Zero healthy ceiling cutoffs occurred across all 71,184 clips for 2.15B (162.1 hours on Tesla T4 CUDA C++17) and all 71,184 clips for Nano (162.1 hours on Apple M1 Max MLX).*
+*Figure 2b. Full-split WER for Cohere Transcribe 2.0 Nano (456M): official 16-bit Nano vs. data-free 288 MB Cuckoo Nano (5.22% vs. 5.07% 7-split average, zero cutoffs).*
+
+Against Cohere's published 16-bit Nano Open ASR table (5.22% average, 9.82% on noisy URGENT 2024), data-free 288 MB Cuckoo Nano lowers 7-split WER by 0.15 pp to 5.07%. To ensure a strict apples-to-apples comparison on URGENT 2024 without any language-detection discrepancy, we also evaluated official 16-bit Nano directly on Tesla T4 with explicit `language=en` and `verbatim` mode: 16-bit Nano scored 8.94% WER (5.09% adjusted 7-split average), confirming that 288 MB Cuckoo Nano with ALS-5 outlier clipping genuinely improves noisy speech accuracy by 0.24 pp (8.70% vs. 8.94%).
+
+| Open ASR Split (100%) | 16-bit 2.15B ↓ | Cuckoo 2.15B ↓ | 16-bit Nano ↓ | Cuckoo Nano ↓ |
+| :--- | :---: | :---: | :---: | :---: |
+| AMI-Cleaned (7,715) | 6.52% | **6.54%** | 7.70% | 7.73% |
+| Earnings-22-Cleaned-AA (341) | 4.27% | **4.17%** | 5.05% | 5.07% |
+| GigaSpeech-Cleaned (18,757) | 7.11% | **7.15%** | 7.33% | **7.32%** |
+| SPGISpeech clean (39,341) | 1.98% | **1.98%** | 2.18% | **2.18%** |
+| URGENT 2024 noisy (1,000) | 6.77% | **6.91%** | 9.82% (8.94%*) | **8.70%** |
+| Monsoon Indian EN (2,102) | 2.75% | **2.73%** | 2.85% | 2.89% |
+| VoxPopuli-Cleaned-AA (628) | 1.34% | **1.31%** | 1.60% | **1.60%** |
+| **7-Split Public Avg (69,884)** | **4.39%** | **4.40%** | **5.22% (5.09%*)** | **5.07%** |
+| URGENT 2024 Clean (1,000) | n/a | **3.86%** | n/a | 4.21% |
+| VoiceCodeBench (300) | n/a | **6.91%** | n/a | 7.49% |
+
+*Note: Zero healthy ceiling cutoffs occurred across all 71,184 clips for 2.15B (162.1 hours on Tesla T4 CUDA C++17, 30.6 – 44.8x real-time) and all 71,184 clips for Nano (162.1 hours on Apple M1 Max MLX, 53.8 – 114.3x real-time). `*` marks our explicit `language=en` Tesla T4 control run for 16-bit Nano on URGENT 2024.*
 
 ### 3.2 Conversational and Accented English (425 Recordings, 15,367 Words)
 
 Because private conversational benchmarks on the Open ASR Leaderboard are held out behind closed access, we constructed a transparent three-corpus open proxy spanning spontaneous telephone dialogue (VoiceArena Monsoon-US, 382 clips), non-native accented speech (LIVA Accented English across Arabic, Filipino, and West African speakers, 39 turns), and 4 long spontaneous regional interviews from CORAAL (Washington DC and Valdosta GA, 41 minutes and 6,200 words). All four builds ran head-to-head on identical Apple M1 Max hardware.
 
-![Conversational and Accented English Benchmarks (EN)](../cards/card_cohere_cuckoo_05_conversational_en.png)
+![Conversational and Accented English Benchmarks: 2.15B (EN)](../cards/card_cohere_cuckoo_05_conversational_en.png)
 
-*Figure 3. Head-to-head WER across three open conversational and accented corpora on Apple M1 Max (425 recordings, 15,367 words, zero loops).*
+*Figure 3a. Head-to-head WER for 2.15B across three open conversational and accented corpora on Apple M1 Max (6.84% vs. 6.67%, -0.17 pp, zero loops).*
 
-Cuckoo 2.15B reduced average WER by 0.17 pp compared with the unquantized 16-bit original (6.67% vs. 6.84%), winning Monsoon-US (2.90% vs. 2.96%) and LIVA Accented (9.38% vs. 9.86%, improving both Arabic-influenced and West African English) while staying within 0.04 pp on CORAAL (7.73% vs. 7.69%). Cuckoo Nano (288 MB) tracked 16-bit Nano closely at 7.77% vs. 7.66% and beat 16-bit Nano on CORAAL (8.45% vs. 8.50%).
+Cuckoo 2.15B reduced average WER by 0.17 pp compared with the unquantized 16-bit original (6.67% vs. 6.84%), winning Monsoon-US (2.90% vs. 2.96%) and LIVA Accented (9.38% vs. 9.86%) while staying within 0.04 pp on CORAAL (7.73% vs. 7.69%).
+
+![Conversational and Accented English Benchmarks: Nano 456M (EN)](../cards/card_cohere_cuckoo_05b_conversational_nano_en.png)
+
+*Figure 3b. Head-to-head WER for Nano 456M across the same three conversational and accented corpora (7.66% vs. 7.77%, winning CORAAL 8.45% vs. 8.50%).*
+
+Cuckoo Nano (288 MB) tracked 912 MB 16-bit Nano closely at 7.77% vs. 7.66% across the three dialogue corpora and outperformed 16-bit Nano on long spontaneous CORAAL interviews (8.45% vs. 8.50%).
 
 ### 3.3 Silence Stress Test and 14-Language Verification
 
-On a 50-clip stress suite of digital silence, white noise, pink noise, and low-SNR room tone (700 seconds total, no external VAD), Cuckoo 2.15B produced clean empty outputs on 48 of 50 clips (96% clean at 58.5x real-time), confirming that the late counter-phase silence gate survives 4-bit compression intact. On the official 28-clip 14-language golden suite from `CohereLabs/cohere-transcribe-2.0` (`tests/samples.json`), data-free Cuckoo 2.15B reached 0.610% CER vs. NeMo (21/28 exact) and Cuckoo Nano reached 0.451% CER (19/28 exact).
+On a 50-clip stress suite of digital silence, white noise, pink noise, and low-SNR room tone (700 seconds total, no external VAD), Cuckoo 2.15B produced clean empty outputs on 48 of 50 clips (96% clean at 58.5x real-time), confirming that the late counter-phase silence gate survives 4-bit compression intact. On each base model's official 28-clip 14-language golden suite (`tests/samples.json`), both 16-bit originals score 28/28 (0.000% CER), data-free Cuckoo 2.15B reaches 0.610% CER (21/28 exact), and data-free Cuckoo Nano reaches 0.451% CER (19/28 exact).
 
 ---
 
@@ -116,40 +132,61 @@ All speed and memory benchmarks were executed in isolated fresh processes on the
 
 ![Runtime Memory on NVIDIA Tesla T4 and Apple M1 Max (EN)](../cards/card_cohere_cuckoo_02_memory_en.png)
 
-*Figure 4. Disk weight size (solid lower bar) and peak active GPU memory (upper segment) across NVIDIA Tesla T4 and Apple M1 Max.*
+*Figure 4. Disk weight size (solid lower bar) and peak active GPU memory (upper segment) across NVIDIA Tesla T4 and Apple M1 Max for both 2.15B and Nano.*
 
-On NVIDIA Tesla T4, native CUDA C++17 cuts 2.15B peak VRAM 3.48x from 4.89 GB (16-bit) to 1.41 GB and eliminates framework overhead entirely. On Apple M1 Max against the official 16-bit runtime, peak Metal driver GPU memory drops 3.33x from 5.17 GB to 1.55 GB for 2.15B and 3.24x from 1.85 GB to 0.57 GB for Nano.
+On NVIDIA Tesla T4, native CUDA C++17 cuts peak VRAM 3.48x for 2.15B (4.89 GB to 1.41 GB) and 2.42x for Nano (1.27 GB to 0.52 GB). On Apple M1 Max against the official 16-bit PyTorch MPS runtime, peak GPU memory drops 3.33x for 2.15B (5.17 GB to 1.55 GB) and 3.24x for Nano (1.85 GB to 0.57 GB).
 
 ![Inference Speed on NVIDIA Tesla T4 and Apple M1 Max (EN)](../cards/card_cohere_cuckoo_03_speed_en.png)
 
-*Figure 5. Short-clip transcription throughput (times real-time) against the official 16-bit FP16 baseline across NVIDIA Tesla T4 and Apple M1 Max (beam = 1).*
+*Figure 5. Short-clip GPU transcription speed (times real-time) against the official 16-bit FP16 PyTorch baseline on NVIDIA Tesla T4 and Apple M1 Max (beam = 1).*
+
+Native CUDA C++17 outperforms 16-bit by 3.33x on 2.15B and 3.29x on Nano on Tesla T4. On Apple M1 Max GPU, Cuckoo MLX beats 16-bit FP16 by 2.05x on 2.15B and 2.81x on Nano, and runs over 4x faster than default BF16 on both models.
 
 ![Runtime Memory on Pure CPU C++17 (EN)](../cards/card_cohere_cuckoo_06_cpu_memory_en.png)
 
-*Figure 6. Pure CPU host RAM footprint without GPU acceleration: disk weights (solid lower segment) and peak process RAM (upper segment).*
+*Figure 6. Pure CPU host RAM footprint without GPU acceleration on Google Colab Intel Xeon AVX2 (2 threads) and Apple M1 Max NEON (8 threads).*
+
+On Google Colab Intel Xeon (1 physical core, 2 threads, AVX2), standalone C++17 reduces peak host RAM 3.96x for 2.15B (5.36 GB to 1.36 GB) and 4.23x for Nano (1.97 GB to 0.47 GB). On Apple M1 Max ARM64 CPU, peak host RAM drops 3.62x for 2.15B (5.02 GB to 1.39 GB) and 3.21x for Nano (1.58 GB to 0.49 GB).
 
 ![Inference Speed on Pure CPU C++17 (EN)](../cards/card_cohere_cuckoo_07_cpu_speed_en.png)
 
-*Figure 7. Pure CPU transcription speed (times real-time) without GPU acceleration on 8 threads and 1 core (beam = 1).*
+*Figure 7. Pure CPU transcription speed (times real-time) without GPU acceleration on Google Colab Intel Xeon AVX2 (2 threads) and Apple M1 Max NEON (8 threads, beam = 1).*
 
-| Hardware and Engine | Model | File Size | Cold Load | Peak GPU / RAM | Speed (x RT) ↑ |
+On pure CPU without Python, C++17 AVX2 beats official 16-bit BF16 on Google Colab Intel Xeon for both 2.15B and Nano (including single-thread runs). On Apple M1 Max NEON, Cuckoo runs 3.26x faster for 2.15B on 8 threads, 2.49x faster for Nano on 8 threads, and 2.14x faster for Nano on a single core; exact numbers appear in Table 4.2 below.
+
+### 4.1 GPU Head-to-Head Summary
+
+| Hardware and Engine | Model | File Size | Cold Load | Peak GPU | Speed (x RT) ↑ |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| NVIDIA Tesla T4 (Official PyTorch FP16) | Official 16-bit 2.15B | 4.30 GB | 54.26 s | 4.89 GB VRAM | 14.9x |
-| NVIDIA Tesla T4 (CUDA C++17) | **Cuckoo 2.15B** | **1.15 GB** | **1.39 s** | **1.41 GB VRAM** | **49.7x** |
-| Apple M1 Max GPU (Official PyTorch MPS FP16) | Official 16-bit 2.15B | 4.30 GB | 2.02 s | 5.17 GB GPU | 20.8x |
-| Apple M1 Max GPU (Official PyTorch MPS BF16) | Official 16-bit 2.15B | 4.30 GB | 4.72 s | 5.17 GB GPU | 9.35x |
-| Apple M1 Max GPU (MLX Metal) | **Cuckoo 2.15B** | **1.15 GB** | **0.92 s** | **1.55 GB GPU** | **42.7x** |
-| Apple M1 Max GPU (Official PyTorch MPS FP16) | Official 16-bit Nano | 0.91 GB | 0.82 s | 1.85 GB GPU | 38.6x |
-| Apple M1 Max GPU (Official PyTorch MPS BF16) | Official 16-bit Nano | 0.91 GB | 0.79 s | 1.85 GB GPU | 27.0x |
-| Apple M1 Max GPU (MLX Metal) | **Cuckoo Nano** | **0.29 GB** | **0.15 s** | **0.57 GB GPU** | **108.6x** |
-| Apple M1 Max CPU (Official PyTorch BF16, 8t) | Official 16-bit 2.15B | 4.30 GB | 0.67 s | 5.02 GB RAM | 0.66x |
-| Apple M1 Max CPU (Pure C++17, 8t) | **Cuckoo 2.15B** | **1.15 GB** | **1.05 s** | **1.39 GB RAM** | **2.15x** |
-| Apple M1 Max CPU (Official PyTorch BF16, 8t) | Official 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB RAM | 3.05x |
-| Apple M1 Max CPU (Pure C++17, 8t) | **Cuckoo Nano** | **0.29 GB** | **0.12 s** | **0.49 GB RAM** | **7.59x** |
-| Apple M1 Max CPU (Official PyTorch BF16, 1t) | Official 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB RAM | 1.73x |
-| Apple M1 Max CPU (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.09 s** | **0.49 GB RAM** | **3.70x** |
+| NVIDIA Tesla T4 (Official PyTorch FP16) | 16-bit 2.15B | 4.30 GB | 54.26 s | 4.89 GB | 14.9x |
+| NVIDIA Tesla T4 (CUDA C++17) | **Cuckoo 2.15B** | **1.15 GB** | **1.39 s** | **1.41 GB** | **49.7x** |
+| NVIDIA Tesla T4 (Official PyTorch FP16) | 16-bit Nano | 0.91 GB | 2.56 s | 1.27 GB | 24.7x |
+| NVIDIA Tesla T4 (CUDA C++17) | **Cuckoo Nano** | **0.29 GB** | **2.24 s** | **0.52 GB** | **81.4x** |
+| Apple M1 Max (Official PyTorch MPS FP16) | 16-bit 2.15B | 4.30 GB | 2.02 s | 5.17 GB | 20.8x |
+| Apple M1 Max (Official PyTorch MPS BF16) | 16-bit 2.15B | 4.30 GB | 4.72 s | 5.17 GB | 9.35x |
+| Apple M1 Max (MLX Metal) | **Cuckoo 2.15B** | **1.15 GB** | **0.92 s** | **1.55 GB** | **42.7x** |
+| Apple M1 Max (Official PyTorch MPS FP16) | 16-bit Nano | 0.91 GB | 0.82 s | 1.85 GB | 38.6x |
+| Apple M1 Max (Official PyTorch MPS BF16) | 16-bit Nano | 0.91 GB | 0.79 s | 1.85 GB | 27.0x |
+| Apple M1 Max (MLX Metal) | **Cuckoo Nano** | **0.29 GB** | **0.15 s** | **0.57 GB** | **108.6x** |
 
-*Note: All official baselines were measured with Hugging Face transformers 5.27.1 and PyTorch 2.15.0 on the exact same 35.7 s official English clips (71.4 s on T4). By default `from_pretrained` in transformers 5.27 loads checkpoint-native BF16; forcing FP32 on Apple M1 Max CPU unlocks Apple AMX BLAS (2.99x for 2.15B, 8.79x for Nano) at the cost of 13.56 GB and 3.51 GB RAM (9.8x and 7.2x more memory than Cuckoo C++17).*
+### 4.2 Pure CPU Head-to-Head Summary
+
+| Hardware and Engine | Model | File Size | Cold Load | Peak RAM | Speed (x RT) ↑ |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| Colab Intel Xeon AVX2 (PyTorch BF16, 2t) | 16-bit 2.15B | 4.30 GB | 3.09 s | 5.36 GB | 0.43x |
+| Colab Intel Xeon AVX2 (Pure C++17, 2t) | **Cuckoo 2.15B** | **1.15 GB** | 5.11 s | **1.36 GB** | **0.48x** |
+| Colab Intel Xeon AVX2 (PyTorch BF16, 2t) | 16-bit Nano | 0.91 GB | 1.15 s | 1.97 GB | 1.90x |
+| Colab Intel Xeon AVX2 (Pure C++17, 2t) | **Cuckoo Nano** | **0.29 GB** | 1.51 s | **0.47 GB** | **2.41x** |
+| Colab Intel Xeon AVX2 (PyTorch BF16, 1t) | 16-bit Nano | 0.91 GB | 0.91 s | 1.95 GB | 1.91x |
+| Colab Intel Xeon AVX2 (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.23 s** | **0.47 GB** | **2.22x** |
+| Apple M1 Max CPU (PyTorch BF16, 8t) | 16-bit 2.15B | 4.30 GB | 0.67 s | 5.02 GB | 0.66x |
+| Apple M1 Max CPU (Pure C++17, 8t) | **Cuckoo 2.15B** | **1.15 GB** | 1.05 s | **1.39 GB** | **2.15x** |
+| Apple M1 Max CPU (PyTorch BF16, 8t) | 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB | 3.05x |
+| Apple M1 Max CPU (Pure C++17, 8t) | **Cuckoo Nano** | **0.29 GB** | **0.12 s** | **0.49 GB** | **7.59x** |
+| Apple M1 Max CPU (PyTorch BF16, 1t) | 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB | 1.73x |
+| Apple M1 Max CPU (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.09 s** | **0.49 GB** | **3.70x** |
+
+*Note: All official baselines were measured with Hugging Face transformers 5.27+ and PyTorch on the exact same 35.7 s official English clips (71.4 s on T4). By default `from_pretrained` loads checkpoint-native BF16; forcing FP32 on CPU accelerates BLAS (1.08x / 3.80x on Colab Xeon, 2.99x / 8.79x on Apple M1 Max) at the cost of 10.72 GB / 3.81 GB RAM on Xeon and 13.56 GB / 3.51 GB RAM on M1 Max (7.2x to 9.8x more RAM than Cuckoo C++17).*
 
 ---
 
