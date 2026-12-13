@@ -22,9 +22,13 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 ![Inference Speed on NVIDIA Tesla T4 and Apple M1 Max (EN)](cards/card_cohere_cuckoo_03_speed_en.png)
 
-- **All Releases and Engines (GPU + Pure CPU):** every speed and peak memory comparison across NVIDIA CUDA C++, Apple MLX Metal, and pure CPU C++17 (8 threads and 1 core) against official Hugging Face transformers 5.27 PyTorch is summarized in one standalone card below.
+- **Pure CPU Memory (Zero GPU, Zero Python):** on Apple M1 Max ARM64 CPU against official Hugging Face transformers 5.27 PyTorch BF16, standalone C++17 Cuckoo reduces peak RAM 3.62x for 2.15B (5.02 GB to 1.39 GB) and 3.21x for Nano (1.58 GB to 0.49 GB on both 8 threads and 1 core).
 
-![Runtime Benchmarks Across All Releases and Engines: GPU and CPU (EN)](cards/card_cohere_cuckoo_06_runtime_specs_en.png)
+![Runtime Memory on Pure CPU C++17 (EN)](cards/card_cohere_cuckoo_06_cpu_memory_en.png)
+
+- **Pure CPU Speed (C++17 NEON / AVX2):** on 8 CPU threads without any GPU, Cuckoo 2.15B runs 2.55x faster than official 16-bit PyTorch BF16 (1.68x vs. 0.66x real-time) and Cuckoo Nano runs 2.30x faster (7.01x vs. 3.05x real-time), while exceeding live speech even on a single core (1.34x in 0.49 GB RAM).
+
+![Inference Speed on Pure CPU C++17 (EN)](cards/card_cohere_cuckoo_07_cpu_speed_en.png)
 
 - **Full Open ASR Leaderboard v1.18.2 (9 Public Splits, 71,184 Clips, 162.1 Hours, 0% Cutoffs):** across all 7 public leaderboard splits, data-free Cuckoo 2.15B (1.15 GB) reaches 4.40% average WER vs. 4.39% for the 4.30 GB 16-bit original (+0.01 pp parity), beating 16-bit on VoxPopuli (1.31% vs. 1.34%), Earnings-22 (4.17% vs. 4.27%), and Monsoon (2.73% vs. 2.75%), and tying exactly on 100-hour SPGISpeech (1.98%). Data-free Cuckoo Nano (288 MB) achieves 5.07% average across the same 7 splits at 54 – 114x real-time on Apple Silicon.
 

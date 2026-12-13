@@ -123,9 +123,13 @@ On NVIDIA Tesla T4, native CUDA C++17 cuts 2.15B peak VRAM 3.48x from 4.89 GB (1
 
 *Figure 5. Short-clip transcription throughput (times real-time) against the official 16-bit FP16 baseline across NVIDIA Tesla T4 and Apple M1 Max (beam = 1).*
 
-![Runtime Benchmarks Across All Releases and Engines: GPU and CPU (EN)](../cards/card_cohere_cuckoo_06_runtime_specs_en.png)
+![Runtime Memory on Pure CPU C++17 (EN)](../cards/card_cohere_cuckoo_06_cpu_memory_en.png)
 
-*Figure 6. Complete head-to-head speed and peak memory comparison across NVIDIA CUDA, Apple M1 Max GPU (PyTorch FP16 and default BF16), and pure CPU C++17 (8 threads and 1 core).*
+*Figure 6. Pure CPU host RAM footprint without GPU acceleration: disk weights (solid lower segment) and peak process RAM (upper segment).*
+
+![Inference Speed on Pure CPU C++17 (EN)](../cards/card_cohere_cuckoo_07_cpu_speed_en.png)
+
+*Figure 7. Pure CPU transcription speed (times real-time) without GPU acceleration on 8 threads and 1 core (beam = 1).*
 
 | Hardware and Engine | Model | File Size | Cold Load | Peak GPU / RAM | Speed (x RT) ↑ |
 | :--- | :--- | :---: | :---: | :---: | :---: |
