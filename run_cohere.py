@@ -121,7 +121,8 @@ def load_audio_16k(audio: str | Path | np.ndarray) -> np.ndarray:
 
 
 def _write_wav16(path: Path, pcm: np.ndarray) -> None:
-    pcm16 = np.clip(np.round(pcm * 32767.0), -32768, 32767).astype("<i2")
+    clean = np.nan_to_num(pcm, nan=0.0, posinf=1.0, neginf=-1.0)
+    pcm16 = np.clip(np.round(clean * 32767.0), -32768, 32767).astype("<i2")
     with wave.open(str(path), "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
@@ -143,7 +144,7 @@ class CuckooCohereCPU:
                 "Build with: cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j"
             )
         self.cpu_bin = resolved_bin.resolve()
-        self.threads = threads if threads > 0 else max(2, min(8, os.cpu_count() or 4))
+        self.threads = min(256, threads) if threads > 0 else max(2, min(8, os.cpu_count() or 4))
 
     def self_test(self) -> str:
         res = subprocess.run([str(self.cpu_bin), "--self-test"], capture_output=True, text=True, check=False)
@@ -161,6 +162,8 @@ class CuckooCohereCPU:
     ) -> dict[str, Any]:
         if mode not in ("clean", "verbatim"):
             raise ValueError(f"Unsupported mode {mode!r}; expected 'clean' or 'verbatim'")
+        if int(max_new_tokens) < 1 or int(max_new_tokens) > 4096:
+            raise ValueError(f"max_new_tokens must be in 1..4096, got {max_new_tokens}")
         lang_s = "auto" if not language else str(language).strip().lower()
         if lang_s not in SUPPORTED_LANGS:
             raise ValueError(f"Unsupported language {language!r}; supported: {SUPPORTED_LANGS}")
@@ -260,7 +263,12 @@ def main() -> None:
 
             print(CuckooCohereCudaCPP.self_test_static(str(lib), args.device))
             return
-        raise SystemExit(subprocess.call([sys.executable, "-m", "unittest", "tests.test_cohere_cuckoo"], cwd=str(ROOT)))
+        raise SystemExit(
+            subprocess.call(
+                [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"],
+                cwd=str(ROOT),
+            )
+        )
 
     if not audio_in:
         ap.error("Provide an audio file (e.g. `python3 run_cohere.py sample.wav`)")
@@ -285,13 +293,21 @@ def main() -> None:
     )
     print(res["text"])
     if args.out:
-        Path(args.out).write_text(str(res["text"]).strip() + "\n", encoding="utf-8")
+        out_p = Path(args.out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(str(res["text"]).strip() + "\n", encoding="utf-8")
     if args.json:
-        Path(args.json).write_text(json.dumps(res, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        js_p = Path(args.json)
+        js_p.parent.mkdir(parents=True, exist_ok=True)
+        js_p.write_text(json.dumps(res, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     if args.srt:
-        Path(args.srt).write_text(format_srt(res.get("segments") or []), encoding="utf-8")
+        srt_p = Path(args.srt)
+        srt_p.parent.mkdir(parents=True, exist_ok=True)
+        srt_p.write_text(format_srt(res.get("segments") or []), encoding="utf-8")
     if args.vtt:
-        Path(args.vtt).write_text(format_vtt(res.get("segments") or []), encoding="utf-8")
+        vtt_p = Path(args.vtt)
+        vtt_p.parent.mkdir(parents=True, exist_ok=True)
+        vtt_p.write_text(format_vtt(res.get("segments") or []), encoding="utf-8")
 
 
 if __name__ == "__main__":

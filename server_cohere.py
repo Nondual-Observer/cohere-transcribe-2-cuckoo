@@ -17,6 +17,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+import hmac
 import json
 import os
 import re
@@ -144,7 +145,7 @@ class CohereRequestHandler(BaseHTTPRequestHandler):
         expected = self.server.api_key
         if not expected:
             return True
-        if self.headers.get("Authorization", "") == f"Bearer {expected}":
+        if hmac.compare_digest(self.headers.get("Authorization", ""), f"Bearer {expected}"):
             return True
         self._send_error_json(HTTPStatus.UNAUTHORIZED, "Invalid API key", "authentication_error", drain_post=is_post)
         return False
@@ -198,6 +199,9 @@ class CohereRequestHandler(BaseHTTPRequestHandler):
             return
 
         body = self.rfile.read(clen)
+        if len(body) < clen:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Incomplete request body")
+            return
         try:
             fields, files = parse_multipart_form(self.headers.get("Content-Type", ""), body)
         except Exception as exc:
@@ -206,6 +210,10 @@ class CohereRequestHandler(BaseHTTPRequestHandler):
 
         if "file" not in files:
             self._send_error_json(HTTPStatus.BAD_REQUEST, "Missing multipart field 'file'")
+            return
+        filename, raw = files["file"]
+        if not raw:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, "Uploaded audio file is empty")
             return
 
         lang = (fields.get("language") or "auto").strip().lower()
@@ -228,7 +236,6 @@ class CohereRequestHandler(BaseHTTPRequestHandler):
             vad_mode = "energy"
         pnc = (fields.get("pnc", "true").strip().lower() not in ("0", "false", "no"))
 
-        filename, raw = files["file"]
         tmp_path: Path | None = None
         try:
             with tempfile.NamedTemporaryFile(suffix=_safe_suffix(filename), delete=False) as tf:
@@ -244,6 +251,9 @@ class CohereRequestHandler(BaseHTTPRequestHandler):
                     pnc=pnc,
                     max_new_tokens=self.server.max_tokens,
                 )
+        except ValueError as exc:
+            self._send_error_json(HTTPStatus.BAD_REQUEST, f"Invalid input: {exc}")
+            return
         except Exception as exc:
             self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, f"Transcription failed: {exc}", "server_error")
             return
@@ -293,6 +303,10 @@ def main() -> None:
     ap.add_argument("--api-key", default=os.environ.get("CUCKOO_API_KEY"))
     ap.add_argument("--max-tokens", type=int, default=512)
     args = ap.parse_args()
+    if args.port < 0 or args.port > 65535:
+        ap.error("--port must be in 0..65535")
+    if args.max_tokens < 1 or args.max_tokens > 4096:
+        ap.error("--max-tokens must be in 1..4096")
 
     resolved_backend = detect_best_backend() if args.backend == "auto" else args.backend
     model = load_cohere(args.sph, backend=resolved_backend, device=args.device, threads=args.threads)

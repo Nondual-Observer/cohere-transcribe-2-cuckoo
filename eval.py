@@ -277,12 +277,15 @@ def decode_audio_any(audio_obj: Any) -> np.ndarray:
     else:
         raise ValueError(f"Unsupported audio object type: {type(audio_obj)}")
 
-    if arr.ndim > 1:
-        arr = arr.mean(axis=1)
+    arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
+    if arr.ndim == 2:
+        arr = arr.mean(axis=1) if arr.shape[1] <= 8 else arr.mean(axis=0)
+    elif arr.ndim > 2:
+        arr = arr.mean(axis=-1).reshape(-1)
     if sr != 16000:
         g = math.gcd(16000, int(sr))
         arr = resample_poly(arr, 16000 // g, int(sr) // g).astype(np.float32)
-    return np.ascontiguousarray(arr, dtype=np.float32)
+    return np.ascontiguousarray(np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0), dtype=np.float32)
 
 
 def load_split(name: str, *, streaming: bool = False) -> tuple[str, Any, bool]:

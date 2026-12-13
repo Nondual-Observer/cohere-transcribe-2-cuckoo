@@ -124,7 +124,8 @@ class JsonParser {
     }
 public:
     JsonParser(const char *d, size_t l) : s(d), n(l) {}
-    bool parse(JsonVal &out) {
+    bool parse(JsonVal &out, int depth = 0) {
+        if (depth > 64) return false;
         skip_ws(); if (p >= n) return false;
         char c = s[p];
         if (c == '"') { out.type = JsonVal::J_STR; return parse_str(out.str); }
@@ -134,7 +135,7 @@ public:
             while (p < n) {
                 skip_ws(); std::string k; if (!parse_str(k)) return false;
                 skip_ws(); if (p >= n || s[p] != ':') return false; ++p;
-                JsonVal v; if (!parse(v)) return false;
+                JsonVal v; if (!parse(v, depth + 1)) return false;
                 out.obj.emplace(std::move(k), std::move(v));
                 skip_ws();
                 if (p < n && s[p] == ',') { ++p; continue; }
@@ -147,7 +148,7 @@ public:
             ++p; out.type = JsonVal::J_ARR; skip_ws();
             if (p < n && s[p] == ']') { ++p; return true; }
             while (p < n) {
-                JsonVal v; if (!parse(v)) return false;
+                JsonVal v; if (!parse(v, depth + 1)) return false;
                 out.arr.push_back(std::move(v));
                 skip_ws();
                 if (p < n && s[p] == ',') { ++p; continue; }
@@ -206,6 +207,17 @@ struct CohereVocab {
             for (const auto &kv : tk->obj) tokens[kv.first] = kv.second.as_int();
         if (const JsonVal *lg = root.get("languages"); lg && lg->type == JsonVal::J_OBJ)
             for (const auto &kv : lg->obj) languages[kv.first] = kv.second.as_int();
+        static const char *kReqToks[] = {
+            "decoder_start", "startofcontext", "startoftranscript",
+            "pnc", "nopnc", "clean", "verbatim", "unklang", "eos"
+        };
+        for (const char *rk : kReqToks) {
+            auto it = tokens.find(rk);
+            if (it == tokens.end() || it->second < 0 || size_t(it->second) >= pieces.size()) return false;
+        }
+        for (const auto &kv : languages) {
+            if (kv.second < 0 || size_t(kv.second) >= pieces.size()) return false;
+        }
         return !pieces.empty();
     }
     std::vector<int> build_prompt(const std::string &lang, const std::string &mode, bool pnc) const {
@@ -350,6 +362,7 @@ static void fwht64_rows(const float *x, float *y, int M, int D) {
 }
 
 static void rmsnorm_row(const float *x, const float *w, float *y, int D, float eps) {
+    if (D <= 0) return;
     double sq = 0.0;
     for (int i = 0; i < D; ++i) sq += double(x[i]) * double(x[i]);
     float rstd = 1.0f / std::sqrt(float(sq / double(D)) + eps);
@@ -462,10 +475,10 @@ static inline void dot_i8_4rows(
     const int8_t *w3, const uint16_t *sc3,
     int C, float out[4]
 ) {
+#if defined(__ARM_NEON) || defined(__aarch64__)
     const int ng = C >> 6;
     float a0 = 0.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
     constexpr float kInv127 = 1.0f / 127.0f;
-#if defined(__ARM_NEON) || defined(__aarch64__)
     for (int g = 0; g < ng; ++g) {
         const float *xg = x + g * 64;
         const int8_t *p0 = w0 + g * 64, *p1 = w1 + g * 64, *p2 = w2 + g * 64, *p3 = w3 + g * 64;
@@ -496,6 +509,9 @@ static inline void dot_i8_4rows(
     }
     out[0] = a0; out[1] = a1; out[2] = a2; out[3] = a3;
 #elif defined(__AVX2__)
+    const int ng = C >> 6;
+    float a0 = 0.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
+    constexpr float kInv127 = 1.0f / 127.0f;
     for (int g = 0; g < ng; ++g) {
         const float *xg = x + g * 64;
         const int8_t *p0 = w0 + g * 64, *p1 = w1 + g * 64, *p2 = w2 + g * 64, *p3 = w3 + g * 64;
@@ -535,9 +551,9 @@ static inline void dot_u4_4rows(
     const uint8_t *w3, const uint16_t *sc3,
     const float *lut16, int C, float out[4]
 ) {
+#if defined(__ARM_NEON) || defined(__aarch64__)
     const int ng = C >> 6;
     float a0 = 0.0f, a1 = 0.0f, a2 = 0.0f, a3 = 0.0f;
-#if defined(__ARM_NEON) || defined(__aarch64__)
     for (int g = 0; g < ng; ++g) {
         const float *xg = x + g * 64;
         const uint8_t *p0 = w0 + g * 32, *p1 = w1 + g * 32, *p2 = w2 + g * 32, *p3 = w3 + g * 32;
@@ -585,6 +601,7 @@ struct CpuLinearQ {
 // Reusable persistent worker pool (eliminates >1,200 OS thread spawns per clip; OS-friendly cv wait)
 class ReusableThreadPool {
     std::vector<std::thread> workers_;
+    std::mutex call_mtx_;
     std::mutex mtx_;
     std::condition_variable cv_work_;
     std::condition_variable cv_done_;
@@ -642,7 +659,9 @@ public:
 
     void run(int n, int n_threads, const std::function<void(int, int)> &fn) {
         if (n_threads <= 1 || n <= 1) { fn(0, n); return; }
-        int nt = std::min(n_threads, n);
+        std::lock_guard<std::mutex> call_lk(call_mtx_);
+        int nt = std::min(std::clamp(n_threads, 1, 256), n);
+        if (nt <= 1) { fn(0, n); return; }
         ensure(nt - 1);
         const int n_all = int(workers_.size());
         {
@@ -725,6 +744,7 @@ static void lin_forward(
     const float *x_rot, const CpuLinearQ &lin, float *y, int M, const float *lut16, int n_threads, bool add_bias = true
 ) {
     const int R = lin.R, C = lin.C, ng = C >> 6;
+    if (M <= 0 || R <= 0 || C <= 0 || (C & 63) != 0) return;
     const size_t w_stride = size_t(lin.is_i8 ? C : (C >> 1));
     if (M == 1) {
         const size_t ops = size_t(R) * size_t(C);
@@ -961,11 +981,13 @@ static uint32_t rd_u32_le(const uint8_t *p) {
 static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out) {
     std::ifstream ifs(path, std::ios::binary | std::ios::ate);
     if (!ifs) return false;
-    size_t sz = size_t(ifs.tellg());
-    if (sz < 44) return false;
+    std::streamoff pos_end = ifs.tellg();
+    if (pos_end < 44 || pos_end > std::streamoff(1ULL << 31)) return false;
+    size_t sz = size_t(pos_end);
     std::vector<uint8_t> buf(sz);
     ifs.seekg(0);
     ifs.read(reinterpret_cast<char *>(buf.data()), std::streamsize(sz));
+    if (!ifs || size_t(ifs.gcount()) != sz) return false;
     if (std::memcmp(buf.data(), "RIFF", 4) != 0 || std::memcmp(buf.data() + 8, "WAVE", 4) != 0) return false;
     uint16_t fmt = 0, ch = 0, bits = 0;
     uint32_t sr = 0;
@@ -974,7 +996,7 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out) 
     size_t pos = 12;
     while (pos + 8 <= sz) {
         uint32_t csz = rd_u32_le(buf.data() + pos + 4);
-        if (pos + 8 + csz > sz) break;
+        if (size_t(csz) > sz - (pos + 8)) break;
         if (std::memcmp(buf.data() + pos, "fmt ", 4) == 0 && csz >= 16) {
             fmt = rd_u16_le(buf.data() + pos + 8);
             ch = rd_u16_le(buf.data() + pos + 10);
@@ -985,9 +1007,11 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out) 
             data_ptr = buf.data() + pos + 8;
             data_sz = csz;
         }
-        pos += 8 + ((csz + 1) & ~1U);
+        size_t adv = 8ULL + size_t(csz) + size_t(csz & 1U);
+        if (adv > sz - pos) break;
+        pos += adv;
     }
-    if (!data_ptr || ch == 0 || sr == 0 || (fmt != 1 && fmt != 3)) return false;
+    if (!data_ptr || ch == 0 || ch > 64 || sr == 0 || sr > 768000 || (fmt != 1 && fmt != 3)) return false;
     size_t bps = bits / 8;
     if (bps == 0) return false;
     size_t frames = data_sz / (bps * ch);
@@ -997,8 +1021,8 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out) 
         double acc = 0.0;
         for (uint16_t c = 0; c < ch; ++c) {
             const uint8_t *s = data_ptr + (i * ch + c) * bps;
-            if (fmt == 3 && bits == 32) { float v = 0.0f; std::memcpy(&v, s, 4); acc += double(v); }
-            else if (fmt == 3 && bits == 64) { double v = 0.0; std::memcpy(&v, s, 8); acc += v; }
+            if (fmt == 3 && bits == 32) { float v = 0.0f; std::memcpy(&v, s, 4); acc += std::isfinite(v) ? double(v) : 0.0; }
+            else if (fmt == 3 && bits == 64) { double v = 0.0; std::memcpy(&v, s, 8); acc += std::isfinite(v) ? v : 0.0; }
             else if (fmt == 1 && bits == 16) { acc += double(int16_t(rd_u16_le(s))) / 32768.0; }
             else if (fmt == 1 && bits == 24) {
                 int32_t v = int32_t(s[0]) | (int32_t(s[1]) << 8) | (int32_t(s[2]) << 16);
@@ -1008,7 +1032,8 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out) 
             else if (fmt == 1 && bits == 8) { acc += (double(s[0]) - 128.0) / 128.0; }
             else return false;
         }
-        mono[i] = float(acc / double(ch));
+        float mv = float(acc / double(ch));
+        mono[i] = std::isfinite(mv) ? mv : 0.0f;
     }
     if (sr == 16000) { out = std::move(mono); return true; }
     size_t out_n = std::max<size_t>(1, size_t(std::llround(double(frames) * 16000.0 / double(sr))));
@@ -1101,134 +1126,245 @@ public:
         auto t0 = std::chrono::steady_clock::now();
         std::ifstream f(path, std::ios::binary | std::ios::ate);
         if (!f) { err = "Cannot open " + path; return false; }
-        size_t fsz = size_t(f.tellg());
+        std::streamoff pos_end = f.tellg();
+        if (pos_end < 16) { err = "Invalid or empty SPH3 file: " + path; return false; }
+        size_t fsz = size_t(pos_end);
         f.seekg(0);
         blob.resize(fsz);
         f.read(reinterpret_cast<char *>(blob.data()), std::streamsize(fsz));
-        if (!f || fsz < 16 || std::memcmp(blob.data(), "SPH3V30\0", 8) != 0) { err = "Bad SPH3V30 header"; return false; }
+        if (!f || size_t(f.gcount()) != fsz || std::memcmp(blob.data(), "SPH3V30\0", 8) != 0) { err = "Bad SPH3V30 header"; return false; }
         uint32_t ver = 0, hlen = 0;
         std::memcpy(&ver, blob.data() + 8, 4);
         std::memcpy(&hlen, blob.data() + 12, 4);
         if (ver != 3) { err = "Unsupported SPH3 version"; return false; }
-        if (16ULL + size_t(hlen) > fsz) { err = "Truncated SPH3 header"; return false; }
+        if (hlen == 0 || hlen > (64U << 20) || size_t(hlen) > fsz - 16ULL) { err = "Truncated or oversized SPH3 header"; return false; }
+        const size_t data_sz = fsz - (16ULL + size_t(hlen));
         const uint8_t *base = blob.data() + 16 + hlen;
 
         JsonParser jp(reinterpret_cast<const char *>(blob.data() + 16), hlen);
         JsonVal hdr;
         if (!jp.parse(hdr) || hdr.type != JsonVal::J_OBJ) { err = "Bad header JSON"; return false; }
-        std::string fam = hdr.get("model_family")->as_str();
+        const JsonVal *jfam = hdr.get("model_family");
+        std::string fam = jfam ? jfam->as_str() : "";
         if (fam != "cohere-transcribe-2.0" && fam != "cohere-transcribe-2.0-nano") { err = "Unexpected model_family"; return false; }
         const JsonVal *arch = hdr.get("arch");
-        n_enc = arch->get("enc_layers")->as_int(48);
-        n_dec = arch->get("dec_layers")->as_int(8);
-        enc_h = arch->get("enc_hidden")->as_int(1280);
-        enc_inter = arch->get("enc_inter")->as_int(3840);
-        enc_heads = arch->get("enc_heads")->as_int(8);
-        enc_hd = arch->get("enc_head_dim")->as_int(160);
-        dec_h = arch->get("dec_hidden")->as_int(1024);
-        dec_inter = arch->get("dec_inter")->as_int(3072);
-        dec_heads = arch->get("dec_heads")->as_int(8);
-        dec_kv_heads = arch->get("dec_kv_heads")->as_int(4);
-        dec_hd = arch->get("dec_head_dim")->as_int(128);
-        vocab_size = arch->get("vocab_size")->as_int(16384);
-        eps = float(arch->get("rms_norm_eps")->as_double(2.44140625e-10));
-        enc_ff_scale = float(arch->get("enc_ff_scale")->as_double(0.5));
-        enc_theta = float(arch->get("enc_rope_theta")->as_double(10000.0));
-        dec_theta = float(arch->get("dec_rope_theta")->as_double(10000.0));
         const JsonVal *la = hdr.get("lut16");
-        for (int i = 0; i < 16; ++i) lut16[i] = float(la->arr[size_t(i)].as_double());
+        const JsonVal *toc = hdr.get("toc");
+        if (!arch || arch->type != JsonVal::J_OBJ || !la || la->type != JsonVal::J_ARR || la->arr.size() < 16 || !toc || toc->type != JsonVal::J_ARR) {
+            err = "Malformed SPH3 header (missing arch, lut16, or toc)";
+            return false;
+        }
+        auto a_int = [&](const char *k, int def) { const JsonVal *v = arch->get(k); return v ? v->as_int(def) : def; };
+        auto a_dbl = [&](const char *k, double def) { const JsonVal *v = arch->get(k); return v ? v->as_double(def) : def; };
+        n_enc = a_int("enc_layers", 48);
+        n_dec = a_int("dec_layers", 8);
+        enc_h = a_int("enc_hidden", 1280);
+        enc_inter = a_int("enc_inter", 3840);
+        enc_heads = a_int("enc_heads", 8);
+        enc_hd = a_int("enc_head_dim", 160);
+        dec_h = a_int("dec_hidden", 1024);
+        dec_inter = a_int("dec_inter", 3072);
+        dec_heads = a_int("dec_heads", 8);
+        dec_kv_heads = a_int("dec_kv_heads", 4);
+        dec_hd = a_int("dec_head_dim", 128);
+        vocab_size = a_int("vocab_size", 16384);
+        eps = float(a_dbl("rms_norm_eps", 2.44140625e-10));
+        enc_ff_scale = float(a_dbl("enc_ff_scale", 0.5));
+        enc_theta = float(a_dbl("enc_rope_theta", 10000.0));
+        dec_theta = float(a_dbl("dec_rope_theta", 10000.0));
+        if (n_enc < 1 || n_enc > 256 || n_dec < 1 || n_dec > 128 || vocab_size < 1 ||
+            enc_h <= 0 || (enc_h & 63) != 0 || enc_inter <= 0 || (enc_inter & 63) != 0 ||
+            dec_h <= 0 || (dec_h & 63) != 0 || dec_inter <= 0 || (dec_inter & 63) != 0 ||
+            enc_heads < 1 || enc_hd < 2 || (enc_hd & 1) != 0 || enc_heads * enc_hd != enc_h ||
+            dec_heads < 1 || dec_kv_heads < 1 || (dec_heads % dec_kv_heads) != 0 ||
+            dec_hd < 2 || (dec_hd & 1) != 0 || dec_heads * dec_hd != dec_h ||
+            !(eps > 0.0f && std::isfinite(eps)) || !(enc_theta > 0.0f && std::isfinite(enc_theta)) ||
+            !(dec_theta > 0.0f && std::isfinite(dec_theta))) {
+            err = "Invalid architecture dimensions in SPH3 header";
+            return false;
+        }
+        for (int i = 0; i < 16; ++i) {
+            lut16[i] = float(la->arr[size_t(i)].as_double());
+            if (!std::isfinite(lut16[i])) { err = "Non-finite LUT16 entry"; return false; }
+        }
+
+        auto range_ok = [&](int64_t off, size_t len) -> bool {
+            if (off < 0) return false;
+            size_t uoff = size_t(off);
+            return uoff <= data_sz && len <= data_sz - uoff;
+        };
 
         std::unordered_map<std::string, CpuLinearQ> qm;
         std::unordered_map<std::string, std::pair<const uint8_t *, size_t>> rm;
-        for (const auto &it : hdr.get("toc")->arr) {
-            std::string nm = it.get("name")->as_str(), fmt = it.get("fmt")->as_str();
+        for (const auto &it : toc->arr) {
+            const JsonVal *jnm = it.get("name"), *jfmt = it.get("fmt");
+            if (!jnm || !jfmt) { err = "Malformed TOC entry"; return false; }
+            std::string nm = jnm->as_str(), fmt = jfmt->as_str();
             if (fmt == "sph3_u4_fp16" || fmt == "sph3_i8_fp16") {
+                const JsonVal *jsh = it.get("stored_shape"), *jow = it.get("off_w"), *josc = it.get("off_sc");
+                if (!jsh || jsh->type != JsonVal::J_ARR || jsh->arr.size() < 2 || !jow || !josc) {
+                    err = "Malformed quantized TOC entry: " + nm;
+                    return false;
+                }
                 CpuLinearQ q;
                 q.is_i8 = (fmt == "sph3_i8_fp16");
-                q.R = it.get("stored_shape")->arr[0].as_int();
-                q.C = it.get("stored_shape")->arr[1].as_int();
-                q.w = base + size_t(it.get("off_w")->as_i64());
-                q.sc = reinterpret_cast<const uint16_t *>(base + size_t(it.get("off_sc")->as_i64()));
+                q.R = jsh->arr[0].as_int();
+                q.C = jsh->arr[1].as_int();
+                if (q.R <= 0 || q.C <= 0 || (q.C & 63) != 0) { err = "Invalid quant shape: " + nm; return false; }
+                size_t need_w = size_t(q.R) * size_t(q.is_i8 ? q.C : (q.C >> 1));
+                size_t need_sc = size_t(q.R) * size_t(q.C >> 6) * sizeof(uint16_t);
+                int64_t ow = jow->as_i64(-1), osc = josc->as_i64(-1);
+                if (!range_ok(ow, need_w) || !range_ok(osc, need_sc)) {
+                    err = "Out-of-bounds quantized tensor in SPH3: " + nm;
+                    return false;
+                }
+                q.w = base + size_t(ow);
+                q.sc = reinterpret_cast<const uint16_t *>(base + size_t(osc));
                 qm.emplace(std::move(nm), q);
             } else {
-                rm.emplace(std::move(nm), std::make_pair(base + size_t(it.get("offset")->as_i64()), size_t(it.get("nbytes")->as_i64())));
+                const JsonVal *joff = it.get("offset"), *jnb = it.get("nbytes");
+                if (!joff || !jnb) { err = "Malformed raw TOC entry: " + nm; return false; }
+                int64_t off = joff->as_i64(-1), nb = jnb->as_i64(-1);
+                if (nb < 0 || !range_ok(off, size_t(nb))) {
+                    err = "Out-of-bounds raw tensor in SPH3: " + nm;
+                    return false;
+                }
+                rm.emplace(std::move(nm), std::make_pair(base + size_t(off), size_t(nb)));
             }
         }
-        auto get_f32 = [&](const std::string &k) -> const float * { return reinterpret_cast<const float *>(rm.at(k).first); };
-        auto get_f16_vec = [&](const std::string &k) -> std::vector<float> {
-            auto [p, nb] = rm.at(k);
-            const uint16_t *h = reinterpret_cast<const uint16_t *>(p);
-            std::vector<float> v(nb / 2);
-            for (size_t i = 0; i < v.size(); ++i) v[i] = f16_to_f32(h[i]);
-            return v;
+        auto get_f32 = [&](const std::string &k, size_t min_elems) -> const float * {
+            auto it = rm.find(k);
+            if (it == rm.end() || it->second.second < min_elems * sizeof(float)) {
+                err = "Missing or truncated float32 tensor: " + k;
+                return nullptr;
+            }
+            return reinterpret_cast<const float *>(it->second.first);
         };
-        auto get_q = [&](const std::string &wk, const std::string &bk) -> CpuLinearQ {
-            CpuLinearQ q = qm.at(wk);
-            if (!bk.empty()) q.bias = get_f32(bk);
-            return q;
+        auto get_f16_vec = [&](const std::string &k, size_t min_elems, std::vector<float> &out_v) -> bool {
+            auto it = rm.find(k);
+            if (it == rm.end() || it->second.second < min_elems * sizeof(uint16_t)) {
+                err = "Missing or truncated float16 tensor: " + k;
+                return false;
+            }
+            const uint16_t *h = reinterpret_cast<const uint16_t *>(it->second.first);
+            out_v.resize(it->second.second / 2);
+            for (size_t i = 0; i < out_v.size(); ++i) out_v[i] = f16_to_f32(h[i]);
+            return true;
+        };
+        auto get_q = [&](const std::string &wk, const std::string &bk, int exp_r, int exp_c, CpuLinearQ &out_q) -> bool {
+            auto it = qm.find(wk);
+            if (it == qm.end()) { err = "Missing quantized tensor: " + wk; return false; }
+            out_q = it->second;
+            if ((exp_r > 0 && out_q.R != exp_r) || (exp_c > 0 && out_q.C != exp_c)) {
+                err = "Shape mismatch for tensor: " + wk;
+                return false;
+            }
+            if (!bk.empty()) {
+                out_q.bias = get_f32(bk, size_t(out_q.R));
+                if (!out_q.bias) return false;
+            }
+            return true;
         };
 
-        mel_fb = get_f32("featurizer.fb");
-        const float *w400 = get_f32("featurizer.window");
+        mel_fb = get_f32("featurizer.fb", 128ULL * 257ULL);
+        const float *w400 = get_f32("featurizer.window", 400ULL);
+        if (!mel_fb || !w400) return false;
         win512.assign(512, 0.0f);
         std::memcpy(win512.data() + 56, w400, 400 * sizeof(float));
-        auto [vp, vl] = rm.at("cohere_vocab_json");
-        if (!vocab.load_from_json(std::string(reinterpret_cast<const char *>(vp), vl))) { err = "Bad vocab"; return false; }
+        auto vit = rm.find("cohere_vocab_json");
+        if (vit == rm.end() || !vocab.load_from_json(std::string(reinterpret_cast<const char *>(vit->second.first), vit->second.second))) {
+            err = "Missing or invalid cohere_vocab_json";
+            return false;
+        }
+        if (int(vocab.pieces.size()) > vocab_size) { err = "Vocab exceeds vocab_size"; return false; }
 
         const int pids[5] = {0, 2, 3, 5, 6};
+        const size_t pmin_w[5] = {256ULL * 9ULL, 256ULL * 9ULL, 256ULL * 256ULL, 256ULL * 9ULL, 256ULL * 256ULL};
         for (int i = 0; i < 5; ++i) {
             std::string k = "enc.pre.conv." + std::to_string(pids[i]);
-            pre_w[i] = get_f16_vec(k + ".w");
-            pre_b[i] = get_f32(k + ".b");
+            if (!get_f16_vec(k + ".w", pmin_w[i], pre_w[i])) return false;
+            pre_b[i] = get_f32(k + ".b", 256ULL);
+            if (!pre_b[i]) return false;
         }
-        pre_out = get_q("enc.pre.out.w", "enc.pre.out.b");
+        if (!get_q("enc.pre.out.w", "enc.pre.out.b", enc_h, 4096, pre_out)) return false;
 
         enc.resize(size_t(n_enc));
         for (int li = 0; li < n_enc; ++li) {
             std::string p = "enc." + std::to_string(li) + ".";
             auto &L = enc[size_t(li)];
-            L.norm_ff1 = get_f32(p + "norm_ff1"); L.norm_attn = get_f32(p + "norm_attn");
-            L.norm_conv = get_f32(p + "norm_conv"); L.norm_ff2 = get_f32(p + "norm_ff2");
-            L.q_norm = get_f32(p + "q_norm"); L.k_norm = get_f32(p + "k_norm");
-            L.ff1_gate = get_q(p + "ff1.gate_proj.w", p + "ff1.gate_proj.b");
-            L.ff1_up = get_q(p + "ff1.up_proj.w", p + "ff1.up_proj.b");
-            L.ff1_down = get_q(p + "ff1.down_proj.w", p + "ff1.down_proj.b");
-            L.attn_q = get_q(p + "attn.q.w", ""); L.attn_k = get_q(p + "attn.k.w", "");
-            L.attn_v = get_q(p + "attn.v.w", ""); L.attn_o = get_q(p + "attn.o.w", p + "attn.o.b");
-            L.conv_pw1 = get_q(p + "conv.pw1.w", p + "conv.pw1.b");
-            L.conv_dw_w = get_f16_vec(p + "conv.dw.w");
-            L.conv_dw_b = get_f32(p + "conv.dw.b");
-            L.conv_pw2 = get_q(p + "conv.pw2.w", p + "conv.pw2.b");
-            L.ff2_gate = get_q(p + "ff2.gate_proj.w", p + "ff2.gate_proj.b");
-            L.ff2_up = get_q(p + "ff2.up_proj.w", p + "ff2.up_proj.b");
-            L.ff2_down = get_q(p + "ff2.down_proj.w", p + "ff2.down_proj.b");
+            L.norm_ff1 = get_f32(p + "norm_ff1", size_t(enc_h));
+            L.norm_attn = get_f32(p + "norm_attn", size_t(enc_h));
+            L.norm_conv = get_f32(p + "norm_conv", size_t(enc_h));
+            L.norm_ff2 = get_f32(p + "norm_ff2", size_t(enc_h));
+            L.q_norm = get_f32(p + "q_norm", size_t(enc_hd));
+            L.k_norm = get_f32(p + "k_norm", size_t(enc_hd));
+            if (!L.norm_ff1 || !L.norm_attn || !L.norm_conv || !L.norm_ff2 || !L.q_norm || !L.k_norm) return false;
+            if (!get_q(p + "ff1.gate_proj.w", p + "ff1.gate_proj.b", enc_inter, enc_h, L.ff1_gate) ||
+                !get_q(p + "ff1.up_proj.w", p + "ff1.up_proj.b", enc_inter, enc_h, L.ff1_up) ||
+                !get_q(p + "ff1.down_proj.w", p + "ff1.down_proj.b", enc_h, enc_inter, L.ff1_down) ||
+                !get_q(p + "attn.q.w", "", enc_h, enc_h, L.attn_q) ||
+                !get_q(p + "attn.k.w", "", enc_h, enc_h, L.attn_k) ||
+                !get_q(p + "attn.v.w", "", enc_h, enc_h, L.attn_v) ||
+                !get_q(p + "attn.o.w", p + "attn.o.b", enc_h, enc_h, L.attn_o) ||
+                !get_q(p + "conv.pw1.w", p + "conv.pw1.b", 2 * enc_h, enc_h, L.conv_pw1) ||
+                !get_f16_vec(p + "conv.dw.w", size_t(enc_h) * 9ULL, L.conv_dw_w)) return false;
+            L.conv_dw_b = get_f32(p + "conv.dw.b", size_t(enc_h));
+            if (!L.conv_dw_b) return false;
+            if (!get_q(p + "conv.pw2.w", p + "conv.pw2.b", enc_h, enc_h, L.conv_pw2) ||
+                !get_q(p + "ff2.gate_proj.w", p + "ff2.gate_proj.b", enc_inter, enc_h, L.ff2_gate) ||
+                !get_q(p + "ff2.up_proj.w", p + "ff2.up_proj.b", enc_inter, enc_h, L.ff2_up) ||
+                !get_q(p + "ff2.down_proj.w", p + "ff2.down_proj.b", enc_h, enc_inter, L.ff2_down)) return false;
         }
-        enc_final_norm = get_f32("enc.final_norm");
-        enc_bridge = get_q("dec.encoder_bridge.w", "");
+        enc_final_norm = get_f32("enc.final_norm", size_t(enc_h));
+        if (!enc_final_norm) return false;
+        if (!get_q("dec.encoder_bridge.w", "", dec_h, enc_h, enc_bridge)) return false;
         if (qm.count("dec.embed_tokens")) {
-            embed_tokens = get_q("dec.embed_tokens", "");
+            if (!get_q("dec.embed_tokens", "", vocab_size, dec_h, embed_tokens)) return false;
             embed_is_fp16 = false;
         } else {
-            embed_fp16_ptr = reinterpret_cast<const uint16_t *>(rm.at("dec.embed_tokens").first);
+            auto eit = rm.find("dec.embed_tokens");
+            if (eit == rm.end() || eit->second.second < size_t(vocab_size) * size_t(dec_h) * sizeof(uint16_t)) {
+                err = "Missing or truncated dec.embed_tokens";
+                return false;
+            }
+            embed_fp16_ptr = reinterpret_cast<const uint16_t *>(eit->second.first);
             embed_is_fp16 = true;
         }
         dec.resize(size_t(n_dec));
         for (int li = 0; li < n_dec; ++li) {
             std::string p = "dec." + std::to_string(li) + ".";
             auto &L = dec[size_t(li)];
-            L.self_norm = get_f32(p + "self_norm"); L.cross_norm = get_f32(p + "cross_norm"); L.ffn_norm = get_f32(p + "ffn_norm");
-            L.sa_q_norm = get_f32(p + "sa.q_norm"); L.sa_k_norm = get_f32(p + "sa.k_norm");
-            L.ca_q_norm = get_f32(p + "ca.q_norm"); L.ca_k_norm = get_f32(p + "ca.k_norm");
-            L.sa_q = get_q(p + "sa.q.w", ""); L.sa_k = get_q(p + "sa.k.w", ""); L.sa_v = get_q(p + "sa.v.w", ""); L.sa_o = get_q(p + "sa.o.w", "");
-            L.ca_q = get_q(p + "ca.q.w", ""); L.ca_k = get_q(p + "ca.k.w", ""); L.ca_v = get_q(p + "ca.v.w", ""); L.ca_o = get_q(p + "ca.o.w", "");
-            L.ffn_gate = get_q(p + "ffn.gate_proj.w", ""); L.ffn_up = get_q(p + "ffn.up_proj.w", ""); L.ffn_down = get_q(p + "ffn.down_proj.w", "");
+            L.self_norm = get_f32(p + "self_norm", size_t(dec_h));
+            L.cross_norm = get_f32(p + "cross_norm", size_t(dec_h));
+            L.ffn_norm = get_f32(p + "ffn_norm", size_t(dec_h));
+            L.sa_q_norm = get_f32(p + "sa.q_norm", size_t(dec_hd));
+            L.sa_k_norm = get_f32(p + "sa.k_norm", size_t(dec_hd));
+            L.ca_q_norm = get_f32(p + "ca.q_norm", size_t(dec_hd));
+            L.ca_k_norm = get_f32(p + "ca.k_norm", size_t(dec_hd));
+            if (!L.self_norm || !L.cross_norm || !L.ffn_norm || !L.sa_q_norm || !L.sa_k_norm || !L.ca_q_norm || !L.ca_k_norm) return false;
+            if (!get_q(p + "sa.q.w", "", dec_h, dec_h, L.sa_q) ||
+                !get_q(p + "sa.k.w", "", dec_kv_heads * dec_hd, dec_h, L.sa_k) ||
+                !get_q(p + "sa.v.w", "", dec_kv_heads * dec_hd, dec_h, L.sa_v) ||
+                !get_q(p + "sa.o.w", "", dec_h, dec_h, L.sa_o) ||
+                !get_q(p + "ca.q.w", "", dec_h, dec_h, L.ca_q) ||
+                !get_q(p + "ca.k.w", "", dec_h, dec_h, L.ca_k) ||
+                !get_q(p + "ca.v.w", "", dec_h, dec_h, L.ca_v) ||
+                !get_q(p + "ca.o.w", "", dec_h, dec_h, L.ca_o) ||
+                !get_q(p + "ffn.gate_proj.w", "", dec_inter, dec_h, L.ffn_gate) ||
+                !get_q(p + "ffn.up_proj.w", "", dec_inter, dec_h, L.ffn_up) ||
+                !get_q(p + "ffn.down_proj.w", "", dec_h, dec_inter, L.ffn_down)) return false;
         }
-        dec_final_norm = get_f32("dec.final_norm");
+        dec_final_norm = get_f32("dec.final_norm", size_t(dec_h));
+        if (!dec_final_norm) return false;
         load_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         return true;
     }
 
     void embed_lookup(int tok_id, float *out) const {
+        if (tok_id < 0 || tok_id >= vocab_size) {
+            std::memset(out, 0, size_t(dec_h) * sizeof(float));
+            return;
+        }
         if (embed_is_fp16) {
             const uint16_t *row = embed_fp16_ptr + size_t(tok_id) * dec_h;
             for (int j = 0; j < dec_h; ++j) out[j] = f16_to_f32(row[j]);
@@ -1262,7 +1398,7 @@ public:
         // 1. Mel
         size_t L = std::max<size_t>(n_samples, 160);
         std::vector<float> wav(L, 0.0f);
-        if (n_samples > 0) std::memcpy(wav.data(), pcm, n_samples * sizeof(float));
+        for (size_t i = 0; i < n_samples; ++i) wav[i] = std::isfinite(pcm[i]) ? pcm[i] : 0.0f;
         for (size_t i = L - 1; i >= 1; --i) wav[i] -= kPreemphasis * wav[i - 1];
         std::vector<float> xp(L + 512, 0.0f);
         std::memcpy(xp.data() + 256, wav.data(), L * sizeof(float));
@@ -1647,9 +1783,9 @@ public:
                 const int need = (p == 1 ? 12 : (p == 2 ? 10 : 6));
                 if (gl >= p * need) {
                     bool ok = true;
-                    for (int k = 2; k <= need && ok; ++k) {
+                    for (int rep = 2; rep <= need && ok; ++rep) {
                         for (int j = 0; j < p; ++j) {
-                            if (gen[gl - k * p + j] != gen[gl - p + j]) {
+                            if (gen[gl - rep * p + j] != gen[gl - p + j]) {
                                 ok = false;
                                 break;
                             }
@@ -1700,6 +1836,14 @@ int main(int argc, char **argv) {
                      "[-t/--threads N] [--out file] [--json file]\n",
                      prog);
     };
+    auto parse_pos_int = [](const char *s, int lo, int hi, int &out_v) -> bool {
+        if (!s || !*s) return false;
+        char *ep = nullptr;
+        long v = std::strtol(s, &ep, 10);
+        if (ep == s || *ep != '\0' || v < lo || v > hi) return false;
+        out_v = int(v);
+        return true;
+    };
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         auto need = [&]() { return i + 1 < argc; };
@@ -1710,8 +1854,18 @@ int main(int argc, char **argv) {
         else if ((a == "-l" || a == "--lang") && need()) lang = argv[++i];
         else if (a == "--mode" && need()) mode = argv[++i];
         else if (a == "--no-pnc") pnc = false;
-        else if (a == "--max-tokens" && need()) max_tokens = std::max(1, std::atoi(argv[++i]));
-        else if ((a == "-t" || a == "--threads") && need()) threads = std::max(1, std::atoi(argv[++i]));
+        else if (a == "--max-tokens" && need()) {
+            if (!parse_pos_int(argv[++i], 1, 4096, max_tokens)) {
+                std::fprintf(stderr, "Invalid --max-tokens (expected 1..4096)\n");
+                return 1;
+            }
+        }
+        else if ((a == "-t" || a == "--threads") && need()) {
+            if (!parse_pos_int(argv[++i], 1, 256, threads)) {
+                std::fprintf(stderr, "Invalid --threads (expected 1..256)\n");
+                return 1;
+            }
+        }
         else if (a == "--out" && need()) out_path = argv[++i];
         else if (a == "--json" && need()) json_path = argv[++i];
         else {
@@ -1724,6 +1878,7 @@ int main(int argc, char **argv) {
         print_usage(argv[0]);
         return 1;
     }
+    try {
     cuckoo_cpu::CuckooCohereCPU eng;
     std::string err;
     if (!eng.load(sph, err)) { std::fprintf(stderr, "Load error: %s\n", err.c_str()); return 1; }
@@ -1782,4 +1937,8 @@ int main(int argc, char **argv) {
         ofs << "{\"text\":\"" << esc << "\"" << tail;
     }
     return 0;
+    } catch (const std::exception &ex) {
+        std::fprintf(stderr, "Runtime error: %s\n", ex.what());
+        return 1;
+    }
 }

@@ -24,6 +24,7 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <mutex>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -175,7 +176,8 @@ class JsonParser {
 public:
     JsonParser(const char *data, size_t len) : s(data), n(len) {}
 
-    bool parse(JsonVal &out) {
+    bool parse(JsonVal &out, int depth = 0) {
+        if (depth > 64) return false;
         skip_ws();
         if (p >= n) return false;
         char c = s[p];
@@ -196,7 +198,7 @@ public:
                 if (p >= n || s[p] != ':') return false;
                 ++p;
                 JsonVal v;
-                if (!parse(v)) return false;
+                if (!parse(v, depth + 1)) return false;
                 out.obj.emplace(std::move(k), std::move(v));
                 skip_ws();
                 if (p < n && s[p] == ',') { ++p; continue; }
@@ -212,7 +214,7 @@ public:
             if (p < n && s[p] == ']') { ++p; return true; }
             while (p < n) {
                 JsonVal v;
-                if (!parse(v)) return false;
+                if (!parse(v, depth + 1)) return false;
                 out.arr.push_back(std::move(v));
                 skip_ws();
                 if (p < n && s[p] == ',') { ++p; continue; }
@@ -338,6 +340,23 @@ struct CohereVocab {
         languages.clear();
         if (const JsonVal *lg = root.get("languages"); lg && lg->type == JsonVal::J_OBJ) {
             for (const auto &kv : lg->obj) languages[kv.first] = kv.second.as_int();
+        }
+        static const char *kReqToks[] = {
+            "decoder_start", "startofcontext", "startoftranscript",
+            "pnc", "nopnc", "clean", "verbatim", "unklang", "eos"
+        };
+        for (const char *rk : kReqToks) {
+            auto it = tokens.find(rk);
+            if (it == tokens.end() || it->second < 0 || size_t(it->second) >= pieces.size()) {
+                err = std::string("Missing or out-of-range vocab token: ") + rk;
+                return false;
+            }
+        }
+        for (const auto &kv : languages) {
+            if (kv.second < 0 || size_t(kv.second) >= pieces.size()) {
+                err = "Out-of-range language token: " + kv.first;
+                return false;
+            }
         }
         return !pieces.empty();
     }
@@ -487,7 +506,7 @@ static int extract_mel_cohere_f16(
 ) {
     size_t L = std::max<size_t>(n_samples, 160);
     std::vector<float> x(L, 0.0f);
-    if (n_samples > 0) std::memcpy(x.data(), pcm, n_samples * sizeof(float));
+    for (size_t i = 0; i < n_samples; ++i) x[i] = std::isfinite(pcm[i]) ? pcm[i] : 0.0f;
     // Preemphasis 0.97 (in reverse so in-place!)
     for (size_t i = L - 1; i >= 1; --i) {
         x[i] = x[i] - kPreemphasis * x[i - 1];
@@ -1280,6 +1299,71 @@ __global__ void embed_lookup_q_kernel(
     out_x[g * 64 + lane * 2 + 1] = __float2half(o);
 }
 
+__global__ void embed_lookup_fp16_kernel(
+    const half *__restrict__ emb,
+    half *__restrict__ out_x,
+    int tok_id,
+    int D
+) {
+    int i = blockIdx.x * blockDim.x + threadIdx.x;
+    if (i < D) out_x[i] = emb[int64_t(tok_id) * D + i];
+}
+
+__global__ void rmsnorm_f16_m1_kernel(
+    const half *__restrict__ x,
+    const float *__restrict__ w,
+    half *__restrict__ y,
+    int D,
+    float eps
+) {
+    const int tid = threadIdx.x;
+    const int warp = tid >> 5;
+    const int lane = tid & 31;
+    const int n_warps = blockDim.x >> 5;
+    float sq = 0.0f;
+    for (int i = tid; i < D; i += blockDim.x) {
+        float v = __half2float(x[i]);
+        sq += v * v;
+    }
+    sq = warp_sum32(sq);
+    __shared__ float sm[8];
+    if (lane == 0) sm[warp] = sq;
+    __syncthreads();
+    if (tid == 0) {
+        float t = 0.0f;
+        for (int i = 0; i < n_warps; ++i) t += sm[i];
+        sm[0] = rsqrtf(t / float(D) + eps);
+    }
+    __syncthreads();
+    const float rstd = sm[0];
+    for (int i = tid; i < D; i += blockDim.x) {
+        y[i] = __float2half(__half2float(x[i]) * rstd * __ldg(&w[i]));
+    }
+}
+
+__global__ void gemv_fp16_f32_kernel(
+    const half *__restrict__ x,
+    const half *__restrict__ w,
+    float *__restrict__ y_out,
+    int R,
+    int C
+) {
+    extern __shared__ half sx[];
+    for (int i = threadIdx.x; i < C; i += blockDim.x) sx[i] = x[i];
+    __syncthreads();
+    const int warp = threadIdx.x >> 5;
+    const int lane = threadIdx.x & 31;
+    const int row = blockIdx.x * (blockDim.x >> 5) + warp;
+    if (row >= R) return;
+    const half *w_row = w + int64_t(row) * C;
+    float acc = 0.0f;
+    for (int c = lane; c < C; c += 32) {
+        acc += __half2float(__ldg(&w_row[c])) * __half2float(sx[c]);
+    }
+    acc = warp_sum32(acc);
+    if (lane == 0) y_out[row] = acc;
+}
+
 __global__ void argmax_f32_kernel(const float *__restrict__ logits, int *__restrict__ out_id, int N) {
     __shared__ float sm_v[256];
     __shared__ int sm_i[256];
@@ -1415,8 +1499,12 @@ public:
     float *d_enc_final_norm = nullptr;
     GpuLinearQ enc_bridge;
     GpuLinearQ embed_tokens;
+    bool embed_is_fp16 = false;
+    half *d_embed_fp16 = nullptr;
     std::vector<GpuDecLayer> dec;
     float *d_dec_final_norm = nullptr;
+    size_t max_w_elems_cap = 0;
+    std::mutex infer_mtx_;
 
     // Runtime scratch (GPU)
     void *d_cublas_ws = nullptr;
@@ -1461,6 +1549,10 @@ public:
 
     // Linear Y[M, R] = X_rot[M, C] @ W[R, C]^T (+ optional bias) via dequant + cuBLAS Tensor Core HMMA
     bool lin_gemm(const half *x_rot, const GpuLinearQ &lin, half *y_out, int M, bool add_bias, std::string &err) {
+        if (M <= 0 || lin.R <= 0 || lin.C <= 0 || (lin.C & 63) != 0 || size_t(lin.R) * size_t(lin.C) > max_w_elems_cap) {
+            err = "Invalid dimensions in lin_gemm";
+            return false;
+        }
         const int64_t n_groups = int64_t(lin.R) * (lin.C >> 6);
         const int blocks = int((n_groups + 7) / 8); // 8 warps/block = 256 threads
         if (lin.is_i8) {
@@ -1511,14 +1603,19 @@ public:
         CHECK_CUBLAS(cublasCreate(&cublas), err);
         CHECK_CUBLAS(cublasSetStream(cublas, stream), err);
 
-        std::ifstream fin(sph_path, std::ios::binary);
+        std::ifstream fin(sph_path, std::ios::binary | std::ios::ate);
         if (!fin) { err = "Cannot open .sph file: " + sph_path; return false; }
+        std::streamoff pos_end = fin.tellg();
+        if (pos_end < 16) { err = "Invalid or empty .sph file: " + sph_path; return false; }
+        const size_t file_sz = size_t(pos_end);
+        fin.seekg(0, std::ios::beg);
         char magic[8];
         uint32_t ver = 0, hdr_len = 0;
         fin.read(magic, 8);
         fin.read(reinterpret_cast<char *>(&ver), 4);
         fin.read(reinterpret_cast<char *>(&hdr_len), 4);
-        if (!fin || std::memcmp(magic, "SPH3V30\0", 8) != 0 || ver != 3 || hdr_len == 0 || hdr_len > (64U << 20)) {
+        if (!fin || std::memcmp(magic, "SPH3V30\0", 8) != 0 || ver != 3 || hdr_len == 0 ||
+            hdr_len > (64U << 20) || size_t(hdr_len) > file_sz - 16ULL) {
             err = "Invalid SPH3V30 v3 file header";
             return false;
         }
@@ -1529,11 +1626,13 @@ public:
             return false;
         }
         const size_t data_base = 16ULL + size_t(hdr_len);
+        const size_t data_sz = file_sz - data_base;
 
         JsonParser jp(hdr_str.data(), hdr_str.size());
         JsonVal hdr;
         if (!jp.parse(hdr) || hdr.type != JsonVal::J_OBJ) { err = "Failed to parse SPH3 JSON header"; return false; }
-        std::string fam = hdr.get("model_family")->as_str();
+        const JsonVal *jfam = hdr.get("model_family");
+        std::string fam = jfam ? jfam->as_str() : "";
         if (fam != "cohere-transcribe-2.0" && fam != "cohere-transcribe-2.0-nano") {
             err = "Expected model_family=cohere-transcribe-2.0";
             return false;
@@ -1541,81 +1640,135 @@ public:
         const JsonVal *arch = hdr.get("arch");
         const JsonVal *lut_arr = hdr.get("lut16");
         const JsonVal *toc = hdr.get("toc");
-        if (!arch || arch->type != JsonVal::J_OBJ || !lut_arr || lut_arr->arr.size() < 16 || !toc || toc->type != JsonVal::J_ARR) {
+        if (!arch || arch->type != JsonVal::J_OBJ || !lut_arr || lut_arr->type != JsonVal::J_ARR ||
+            lut_arr->arr.size() < 16 || !toc || toc->type != JsonVal::J_ARR) {
             err = "Malformed SPH3 header (missing arch, lut16, or toc)";
             return false;
         }
-        n_enc = arch->get("enc_layers")->as_int(48);
-        n_dec = arch->get("dec_layers")->as_int(8);
-        enc_h = arch->get("enc_hidden")->as_int(1280);
-        enc_inter = arch->get("enc_inter")->as_int(3840);
-        enc_heads = arch->get("enc_heads")->as_int(8);
-        enc_hd = arch->get("enc_head_dim")->as_int(160);
-        dec_h = arch->get("dec_hidden")->as_int(1024);
-        dec_inter = arch->get("dec_inter")->as_int(3072);
-        dec_heads = arch->get("dec_heads")->as_int(8);
-        dec_kv_heads = arch->get("dec_kv_heads")->as_int(4);
-        dec_hd = arch->get("dec_head_dim")->as_int(128);
-        if ((enc_hd != 160 && enc_hd != 96) || enc_heads != 8 || enc_h != enc_heads * enc_hd ||
-            dec_h != 1024 || dec_heads != 8 || dec_kv_heads != 4 || dec_hd != 128) {
-            err = "Unsupported encoder/decoder head geometry in SPH3 header";
+        auto a_int = [&](const char *k, int def) { const JsonVal *v = arch->get(k); return v ? v->as_int(def) : def; };
+        auto a_dbl = [&](const char *k, double def) { const JsonVal *v = arch->get(k); return v ? v->as_double(def) : def; };
+        n_enc = a_int("enc_layers", 48);
+        n_dec = a_int("dec_layers", 8);
+        enc_h = a_int("enc_hidden", 1280);
+        enc_inter = a_int("enc_inter", 3840);
+        enc_heads = a_int("enc_heads", 8);
+        enc_hd = a_int("enc_head_dim", 160);
+        dec_h = a_int("dec_hidden", 1024);
+        dec_inter = a_int("dec_inter", 3072);
+        dec_heads = a_int("dec_heads", 8);
+        dec_kv_heads = a_int("dec_kv_heads", 4);
+        dec_hd = a_int("dec_head_dim", 128);
+        vocab_size = a_int("vocab_size", 16384);
+        eps = float(a_dbl("rms_norm_eps", 2.44140625e-10));
+        enc_ff_scale = float(a_dbl("enc_ff_scale", 0.5));
+        enc_theta = float(a_dbl("enc_rope_theta", 10000.0));
+        dec_theta = float(a_dbl("dec_rope_theta", 10000.0));
+        if (n_enc < 1 || n_enc > 256 || n_dec < 1 || n_dec > 128 || vocab_size < 1 ||
+            enc_inter <= 0 || (enc_inter & 63) != 0 || dec_inter <= 0 || (dec_inter & 63) != 0 ||
+            dec_inter > 24576 ||
+            (enc_hd != 160 && enc_hd != 96) || enc_heads != 8 || enc_h != enc_heads * enc_hd ||
+            dec_h != 1024 || dec_heads != 8 || dec_kv_heads != 4 || dec_hd != 128 ||
+            !(eps > 0.0f && std::isfinite(eps)) || !(enc_theta > 0.0f && std::isfinite(enc_theta)) ||
+            !(dec_theta > 0.0f && std::isfinite(dec_theta))) {
+            err = "Unsupported or invalid encoder/decoder geometry in SPH3 header";
             return false;
         }
-        vocab_size = arch->get("vocab_size")->as_int(16384);
-        eps = float(arch->get("rms_norm_eps")->as_double(2.44140625e-10));
-        enc_ff_scale = float(arch->get("enc_ff_scale")->as_double(0.5));
-        enc_theta = float(arch->get("enc_rope_theta")->as_double(10000.0));
-        dec_theta = float(arch->get("dec_rope_theta")->as_double(10000.0));
 
-        for (int i = 0; i < 16; ++i) lut16[i] = float(lut_arr->arr[size_t(i)].as_double());
+        for (int i = 0; i < 16; ++i) {
+            lut16[i] = float(lut_arr->arr[size_t(i)].as_double());
+            if (!std::isfinite(lut16[i])) { err = "Non-finite LUT16 entry"; return false; }
+        }
         CHECK_CUDA(cudaMemcpyToSymbol(c_lut16, lut16, sizeof(lut16)), err);
+
+        auto range_ok = [&](int64_t off, size_t len) -> bool {
+            if (off < 0) return false;
+            size_t uoff = size_t(off);
+            return uoff <= data_sz && len <= data_sz - uoff;
+        };
 
         std::unordered_map<std::string, SphQuantMeta> qmeta;
         std::unordered_map<std::string, SphRawMeta> rmeta;
         for (const auto &it : toc->arr) {
-            std::string nm = it.get("name")->as_str();
-            std::string fmt = it.get("fmt")->as_str();
+            const JsonVal *jnm = it.get("name"), *jfmt = it.get("fmt");
+            if (!jnm || !jfmt) { err = "Malformed TOC entry"; return false; }
+            std::string nm = jnm->as_str();
+            std::string fmt = jfmt->as_str();
             if (fmt == "sph3_u4_fp16" || fmt == "sph3_i8_fp16") {
+                const JsonVal *sh = it.get("stored_shape");
+                const JsonVal *jow = it.get("off_w"), *jlw = it.get("len_w"), *josc = it.get("off_sc"), *jlsc = it.get("len_sc");
+                if (!sh || sh->type != JsonVal::J_ARR || sh->arr.size() < 2 || !jow || !jlw || !josc || !jlsc) {
+                    err = "Malformed quantized TOC entry: " + nm;
+                    return false;
+                }
                 SphQuantMeta qm;
                 qm.is_i8 = (fmt == "sph3_i8_fp16");
-                const JsonVal *sh = it.get("stored_shape");
                 qm.R = sh->arr[0].as_int();
                 qm.C = sh->arr[1].as_int();
-                qm.off_w = size_t(it.get("off_w")->as_i64());
-                qm.len_w = size_t(it.get("len_w")->as_i64());
-                qm.off_sc = size_t(it.get("off_sc")->as_i64());
-                qm.len_sc = size_t(it.get("len_sc")->as_i64());
+                int64_t ow = jow->as_i64(-1), lw = jlw->as_i64(-1), osc = josc->as_i64(-1), lsc = jlsc->as_i64(-1);
+                if (qm.R <= 0 || qm.C <= 0 || (qm.C & 63) != 0 || lw < 0 || lsc < 0) {
+                    err = "Invalid quant metadata: " + nm;
+                    return false;
+                }
+                size_t need_w = size_t(qm.R) * size_t(qm.is_i8 ? qm.C : (qm.C >> 1));
+                size_t need_sc = size_t(qm.R) * size_t(qm.C >> 6) * sizeof(uint16_t);
+                if (size_t(lw) < need_w || size_t(lsc) < need_sc || !range_ok(ow, size_t(lw)) || !range_ok(osc, size_t(lsc))) {
+                    err = "Out-of-bounds quantized tensor in SPH3: " + nm;
+                    return false;
+                }
+                qm.off_w = size_t(ow); qm.len_w = size_t(lw);
+                qm.off_sc = size_t(osc); qm.len_sc = size_t(lsc);
                 qmeta.emplace(std::move(nm), qm);
             } else {
+                const JsonVal *joff = it.get("offset"), *jnb = it.get("nbytes");
+                if (!joff || !jnb) { err = "Malformed raw TOC entry: " + nm; return false; }
+                int64_t off = joff->as_i64(-1), nb = jnb->as_i64(-1);
+                if (nb < 0 || !range_ok(off, size_t(nb))) {
+                    err = "Out-of-bounds raw tensor in SPH3: " + nm;
+                    return false;
+                }
                 SphRawMeta rm;
                 rm.fmt = fmt;
-                rm.off = size_t(it.get("offset")->as_i64());
-                rm.len = size_t(it.get("nbytes")->as_i64());
+                rm.off = size_t(off);
+                rm.len = size_t(nb);
                 rmeta.emplace(std::move(nm), rm);
             }
         }
 
         // Load host-only assets (mel_fb, window, vocab)
         auto read_file_bytes = [&](size_t rel_off, size_t len, void *dst) -> bool {
+            if (rel_off > data_sz || len > data_sz - rel_off) return false;
             fin.seekg(std::streamoff(data_base + rel_off), std::ios::beg);
             fin.read(static_cast<char *>(dst), std::streamsize(len));
-            return bool(fin);
+            return bool(fin) && size_t(fin.gcount()) == len;
         };
+        auto find_raw = [&](const std::string &nm, size_t min_bytes, SphRawMeta &out_m) -> bool {
+            auto it = rmeta.find(nm);
+            if (it == rmeta.end() || it->second.len < min_bytes) {
+                err = "Missing or truncated raw tensor: " + nm;
+                return false;
+            }
+            out_m = it->second;
+            return true;
+        };
+        SphRawMeta m_fb, m_win, m_voc;
+        if (!find_raw("featurizer.fb", 128ULL * 257ULL * 4ULL, m_fb) ||
+            !find_raw("featurizer.window", 400ULL * 4ULL, m_win) ||
+            !find_raw("cohere_vocab_json", 2ULL, m_voc)) return false;
         h_mel_fb.resize(128 * 257);
-        if (!read_file_bytes(rmeta.at("featurizer.fb").off, h_mel_fb.size() * 4, h_mel_fb.data())) {
+        if (!read_file_bytes(m_fb.off, h_mel_fb.size() * 4, h_mel_fb.data())) {
             err = "Failed reading featurizer.fb"; return false;
         }
         std::vector<float> win400(400);
-        if (!read_file_bytes(rmeta.at("featurizer.window").off, 400 * 4, win400.data())) {
+        if (!read_file_bytes(m_win.off, 400 * 4, win400.data())) {
             err = "Failed reading featurizer.window"; return false;
         }
         h_win512.assign(512, 0.0f);
         std::memcpy(h_win512.data() + 56, win400.data(), 400 * sizeof(float));
         {
-            const auto &vm = rmeta.at("cohere_vocab_json");
-            std::string vraw(vm.len, '\0');
-            if (!read_file_bytes(vm.off, vm.len, &vraw[0])) { err = "Failed reading vocab"; return false; }
+            std::string vraw(m_voc.len, '\0');
+            if (!read_file_bytes(m_voc.off, m_voc.len, &vraw[0])) { err = "Failed reading vocab"; return false; }
             if (!vocab.load_from_json(vraw, err)) return false;
+            if (int(vocab.pieces.size()) > vocab_size) { err = "Vocab exceeds vocab_size"; return false; }
         }
 
         // 2-pass weights arena layout
@@ -1666,7 +1819,15 @@ public:
             }
             d_enc_final_norm = weights_arena.reserve<float>(size_t(enc_h));
             if (!layout_q("dec.encoder_bridge.w", "", enc_bridge)) return false;
-            if (!layout_q("dec.embed_tokens", "", embed_tokens)) return false;
+            if (qmeta.count("dec.embed_tokens")) {
+                embed_is_fp16 = false;
+                if (!layout_q("dec.embed_tokens", "", embed_tokens)) return false;
+            } else {
+                SphRawMeta em;
+                if (!find_raw("dec.embed_tokens", size_t(vocab_size) * size_t(dec_h) * sizeof(half), em)) return false;
+                embed_is_fp16 = true;
+                d_embed_fp16 = weights_arena.reserve<half>(size_t(vocab_size) * size_t(dec_h));
+            }
             for (int li = 0; li < n_dec; ++li) {
                 std::string p = "dec." + std::to_string(li) + ".";
                 auto &L = dec[size_t(li)];
@@ -1755,7 +1916,11 @@ public:
         }
         if (!upload_raw("enc.final_norm", d_enc_final_norm)) return false;
         if (!upload_q("dec.encoder_bridge.w", "", enc_bridge)) return false;
-        if (!upload_q("dec.embed_tokens", "", embed_tokens)) return false;
+        if (embed_is_fp16) {
+            if (!upload_raw("dec.embed_tokens", d_embed_fp16)) return false;
+        } else {
+            if (!upload_q("dec.embed_tokens", "", embed_tokens)) return false;
+        }
         for (int li = 0; li < n_dec; ++li) {
             std::string p = "dec." + std::to_string(li) + ".";
             auto &L = dec[size_t(li)];
@@ -1781,6 +1946,7 @@ public:
             size_t(dec_h) * size_t(enc_h),
             size_t(dec_h) * size_t(dec_h),
         });
+        max_w_elems_cap = max_w_elems;
         const size_t enc_rot_dim = std::max<size_t>(4096, size_t(enc_inter));
         const size_t enc_ab_dim = std::max<size_t>(size_t(enc_inter), size_t(2 * enc_h));
         const size_t dec_rot_dim = std::max<size_t>(size_t(dec_inter), size_t(dec_h));
@@ -1943,15 +2109,27 @@ public:
 
         // 3. 8-Layer GQA Decoder (6-token prompt + greedy decode up to max_tokens)
         std::vector<int> prompt = vocab.build_prompt(lang, mode, pnc);
+        if (int(prompt.size()) >= kMaxDecLen - 1) {
+            err = "Decoder prompt exceeds kMaxDecLen";
+            return false;
+        }
         const int eos_id = vocab.tokens.at("eos");
         const int dec_add_blks = (dec_h + 255) / 256;
         const int dec_fwht_blks = ((dec_h >> 6) + 7) / 8;
         const int dec_inter_fwht_blks = ((dec_inter >> 6) + 7) / 8;
         const size_t sk_layer_stride = size_t(dec_kv_heads) * kMaxDecLen * dec_hd;
 
-        auto step_m1 = [&](int tok_id, int pos, bool need_logits) -> int {
-            embed_lookup_q_kernel<<<2, 256, 0, stream>>>(
-                embed_tokens.w, embed_tokens.sc, d_dec_x, tok_id, dec_h, embed_tokens.is_i8);
+        auto step_m1 = [&](int tok_id, int pos, bool need_logits, int &out_nxt) -> bool {
+            if (tok_id < 0 || tok_id >= vocab_size || pos < 0 || pos >= kMaxDecLen) {
+                err = "Decoder token ID or position out of bounds";
+                return false;
+            }
+            if (embed_is_fp16) {
+                embed_lookup_fp16_kernel<<<dec_add_blks, 256, 0, stream>>>(d_embed_fp16, d_dec_x, tok_id, dec_h);
+            } else {
+                embed_lookup_q_kernel<<<dec_fwht_blks, 256, 0, stream>>>(
+                    embed_tokens.w, embed_tokens.sc, d_dec_x, tok_id, dec_h, embed_tokens.is_i8);
+            }
             for (int li = 0; li < n_dec; ++li) {
                 const auto &L = dec[size_t(li)];
                 // Self-Attn GQA
@@ -1989,19 +2167,31 @@ public:
                 lin_gemv<false>(d_dec_rot, L.ffn_down, d_dec_tmp);
                 add_scaled_res_f16_kernel<<<dec_add_blks, 256, 0, stream>>>(d_dec_x, d_dec_tmp, 1.0f, dec_h);
             }
-            if (!need_logits) return -1;
-            rmsnorm_fwht64_kernel<<<1, 256, 0, stream>>>(d_dec_x, d_dec_final_norm, d_dec_rot, dec_h, eps);
-            lin_gemv<true>(d_dec_rot, embed_tokens, d_logits);
+            if (!need_logits) {
+                CHECK_CUDA(cudaGetLastError(), err);
+                out_nxt = -1;
+                return true;
+            }
+            if (embed_is_fp16) {
+                rmsnorm_f16_m1_kernel<<<1, 256, 0, stream>>>(d_dec_x, d_dec_final_norm, d_dec_rot, dec_h, eps);
+                gemv_fp16_f32_kernel<<<(vocab_size + 7) / 8, 256, size_t(dec_h) * sizeof(half), stream>>>(
+                    d_dec_rot, d_embed_fp16, d_logits, vocab_size, dec_h);
+            } else {
+                rmsnorm_fwht64_kernel<<<1, 256, 0, stream>>>(d_dec_x, d_dec_final_norm, d_dec_rot, dec_h, eps);
+                lin_gemv<true>(d_dec_rot, embed_tokens, d_logits);
+            }
             argmax_f32_kernel<<<1, 256, 0, stream>>>(d_logits, d_argmax, vocab_size);
-            int nxt = 0;
-            cudaMemcpyAsync(&nxt, d_argmax, sizeof(int), cudaMemcpyDeviceToHost, stream);
-            cudaStreamSynchronize(stream);
-            return nxt;
+            CHECK_CUDA(cudaGetLastError(), err);
+            int nxt_val = 0;
+            CHECK_CUDA(cudaMemcpyAsync(&nxt_val, d_argmax, sizeof(int), cudaMemcpyDeviceToHost, stream), err);
+            CHECK_CUDA(cudaStreamSynchronize(stream), err);
+            out_nxt = nxt_val;
+            return true;
         };
 
         int nxt = eos_id;
         for (size_t i = 0; i < prompt.size(); ++i) {
-            nxt = step_m1(prompt[i], int(i), i + 1 == prompt.size());
+            if (!step_m1(prompt[i], int(i), i + 1 == prompt.size(), nxt)) return false;
         }
         std::vector<int> gen;
         int pos = int(prompt.size());
@@ -2015,9 +2205,9 @@ public:
                 const int need = (p == 1 ? 12 : (p == 2 ? 10 : 6));
                 if (gl >= p * need) {
                     bool ok = true;
-                    for (int k = 2; k <= need && ok; ++k) {
+                    for (int rep = 2; rep <= need && ok; ++rep) {
                         for (int j = 0; j < p; ++j) {
-                            if (gen[gl - k * p + j] != gen[gl - p + j]) {
+                            if (gen[gl - rep * p + j] != gen[gl - p + j]) {
                                 ok = false;
                                 break;
                             }
@@ -2033,7 +2223,7 @@ public:
                 gen.resize(size_t(gl - loop_trim));
                 break;
             }
-            nxt = step_m1(nxt, pos, true);
+            if (!step_m1(nxt, pos, true, nxt)) return false;
             ++pos;
         }
         auto t2 = std::chrono::steady_clock::now();
@@ -2053,6 +2243,9 @@ public:
         std::string &out_json,
         std::string &err
     ) {
+        std::lock_guard<std::mutex> infer_lk(infer_mtx_);
+        CHECK_CUDA(cudaSetDevice(device_id), err);
+        int clamped_tok = std::clamp(max_tokens, 1, kMaxDecLen - 8);
         auto spans = split_audio_cohere_energy(pcm, n_samples);
         std::string full_text;
         double tot_enc = 0.0, tot_dec = 0.0;
@@ -2061,7 +2254,7 @@ public:
             std::string ct;
             int nt = 0;
             double es = 0.0, ds = 0.0;
-            if (!transcribe_chunk(pcm + sp.first, sp.second - sp.first, lang, mode, pnc, max_tokens, ct, nt, es, ds, err)) {
+            if (!transcribe_chunk(pcm + sp.first, sp.second - sp.first, lang, mode, pnc, clamped_tok, ct, nt, es, ds, err)) {
                 return false;
             }
             tot_enc += es; tot_dec += ds; tot_toks += nt;
@@ -2114,26 +2307,40 @@ int cuckoo_cohere_cuda_self_test(int device_id, char *out_buf, size_t out_sz) {
     half *dx = nullptr, *dxr = nullptr, *dsc = nullptr, *demb = nullptr;
     int8_t *di8 = nullptr;
     float *dy = nullptr;
-    cudaMalloc(&dx, C * sizeof(half));
-    cudaMalloc(&dxr, C * sizeof(half));
-    cudaMalloc(&di8, R * C);
-    cudaMalloc(&dsc, R * ng * sizeof(half));
-    cudaMalloc(&demb, C * sizeof(half));
-    cudaMalloc(&dy, R * sizeof(float));
-    cudaMemcpy(dx, hx.data(), C * sizeof(half), cudaMemcpyHostToDevice);
-    cudaMemcpy(di8, hi8.data(), R * C, cudaMemcpyHostToDevice);
-    cudaMemcpy(dsc, hsc.data(), R * ng * sizeof(half), cudaMemcpyHostToDevice);
+    auto cleanup = [&]() {
+        if (dx) cudaFree(dx);
+        if (dxr) cudaFree(dxr);
+        if (di8) cudaFree(di8);
+        if (dsc) cudaFree(dsc);
+        if (demb) cudaFree(demb);
+        if (dy) cudaFree(dy);
+    };
+    auto fail_ce = [&](const char *what, cudaError_t e) -> int {
+        cleanup();
+        set_err(out_buf, out_sz, std::string(what) + " failed: " + cudaGetErrorString(e));
+        return -1;
+    };
+    if ((ce = cudaMalloc(&dx, C * sizeof(half))) != cudaSuccess) return fail_ce("cudaMalloc(dx)", ce);
+    if ((ce = cudaMalloc(&dxr, C * sizeof(half))) != cudaSuccess) return fail_ce("cudaMalloc(dxr)", ce);
+    if ((ce = cudaMalloc(&di8, R * C)) != cudaSuccess) return fail_ce("cudaMalloc(di8)", ce);
+    if ((ce = cudaMalloc(&dsc, R * ng * sizeof(half))) != cudaSuccess) return fail_ce("cudaMalloc(dsc)", ce);
+    if ((ce = cudaMalloc(&demb, C * sizeof(half))) != cudaSuccess) return fail_ce("cudaMalloc(demb)", ce);
+    if ((ce = cudaMalloc(&dy, R * sizeof(float))) != cudaSuccess) return fail_ce("cudaMalloc(dy)", ce);
+    if ((ce = cudaMemcpy(dx, hx.data(), C * sizeof(half), cudaMemcpyHostToDevice)) != cudaSuccess) return fail_ce("cudaMemcpy(dx)", ce);
+    if ((ce = cudaMemcpy(di8, hi8.data(), R * C, cudaMemcpyHostToDevice)) != cudaSuccess) return fail_ce("cudaMemcpy(di8)", ce);
+    if ((ce = cudaMemcpy(dsc, hsc.data(), R * ng * sizeof(half), cudaMemcpyHostToDevice)) != cudaSuccess) return fail_ce("cudaMemcpy(dsc)", ce);
 
     permute_i8_planar32_kernel<<<(R * ng + 7) / 8, 256>>>(di8, R * ng);
     fwht64_f16_kernel<<<(ng + 7) / 8, 256>>>(dx, dxr, 1, C);
     gemv_i8_planar32_kernel<true><<<R / 8, 256, C * sizeof(half)>>>(dxr, di8, dsc, nullptr, dy, R, C);
     embed_lookup_q_kernel<<<2, 256>>>(di8, dsc, demb, 3, C, true);
-    cudaDeviceSynchronize();
+    if ((ce = cudaGetLastError()) != cudaSuccess) return fail_ce("self_test kernel launch", ce);
+    if ((ce = cudaDeviceSynchronize()) != cudaSuccess) return fail_ce("cudaDeviceSynchronize", ce);
 
     std::vector<float> hy(R);
     std::vector<half> hemb(C);
-    cudaMemcpy(hy.data(), dy, R * sizeof(float), cudaMemcpyDeviceToHost);
-    cudaMemcpy(hemb.data(), demb, C * sizeof(half), cudaMemcpyDeviceToHost);
+    if ((ce = cudaMemcpy(hy.data(), dy, R * sizeof(float), cudaMemcpyDeviceToHost)) != cudaSuccess) return fail_ce("cudaMemcpy(hy)", ce);
+    if ((ce = cudaMemcpy(hemb.data(), demb, C * sizeof(half), cudaMemcpyDeviceToHost)) != cudaSuccess) return fail_ce("cudaMemcpy(hemb)", ce);
 
     // CPU check: dot(hemb, hx) must match hy[3]!!
     double dot_ref = 0.0;
@@ -2145,7 +2352,7 @@ int cuckoo_cohere_cuda_self_test(int device_id, char *out_buf, size_t out_sz) {
     std::string san = sanitize_utf8(bad);
     bool utf8_ok = (san == std::string("ok\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD""end"));
 
-    cudaFree(dx); cudaFree(dxr); cudaFree(di8); cudaFree(dsc); cudaFree(demb); cudaFree(dy);
+    cleanup();
 
     char msg[256];
     std::snprintf(msg, sizeof(msg), "[PASS] Cohere CUDA C++17 self-test: I8_GEMV_vs_EMBED_INV_FWHT=%.6f | UTF8=%s", diff, utf8_ok ? "OK" : "FAIL");

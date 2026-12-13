@@ -72,7 +72,8 @@ def read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
         return None
     if fmt_tag == 1:
         if bits == 16:
-            arr = np.frombuffer(pcm_bytes, dtype="<i2").astype(np.float32) / 32768.0
+            nb = (len(pcm_bytes) // 2) * 2
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<i2").astype(np.float32) / 32768.0
         elif bits == 24:
             n_samp = len(pcm_bytes) // 3
             b = np.frombuffer(pcm_bytes[: n_samp * 3], dtype=np.uint8).reshape(n_samp, 3)
@@ -80,20 +81,24 @@ def read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
             i32 = np.where(i32 & 0x800000, i32 - 0x1000000, i32)
             arr = i32.astype(np.float32) / 8388608.0
         elif bits == 32:
-            arr = np.frombuffer(pcm_bytes, dtype="<i4").astype(np.float32) / 2147483648.0
+            nb = (len(pcm_bytes) // 4) * 4
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<i4").astype(np.float32) / 2147483648.0
         elif bits == 8:
             arr = (np.frombuffer(pcm_bytes, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
         else:
             return None
     elif fmt_tag == 3:
         if bits == 32:
-            arr = np.frombuffer(pcm_bytes, dtype="<f4").astype(np.float32, copy=True)
+            nb = (len(pcm_bytes) // 4) * 4
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<f4").astype(np.float32, copy=True)
         elif bits == 64:
-            arr = np.frombuffer(pcm_bytes, dtype="<f8").astype(np.float32)
+            nb = (len(pcm_bytes) // 8) * 8
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<f8").astype(np.float32)
         else:
             return None
     else:
         return None
+    arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
     if channels > 1:
         n_frames = arr.shape[0] // channels
         arr = arr[: n_frames * channels].reshape(n_frames, channels).mean(axis=1)
@@ -103,7 +108,7 @@ def read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
 def decode_audio_16k(audio_input: str | Path | np.ndarray) -> np.ndarray:
     """Decode any audio file (.wav, .flac, .ogg, .mp3, .m4a, .mp4) or ndarray into 16 kHz mono float32."""
     if isinstance(audio_input, np.ndarray):
-        arr = np.asarray(audio_input, dtype=np.float32)
+        arr = np.nan_to_num(np.asarray(audio_input, dtype=np.float32), nan=0.0, posinf=0.0, neginf=0.0)
         if arr.ndim == 2:
             arr = arr.mean(axis=1, dtype=np.float32) if arr.shape[1] <= 8 else arr.mean(axis=0, dtype=np.float32)
         elif arr.ndim > 2:
@@ -111,7 +116,7 @@ def decode_audio_16k(audio_input: str | Path | np.ndarray) -> np.ndarray:
         return np.ascontiguousarray(arr.reshape(-1), dtype=np.float32)
 
     p = Path(audio_input)
-    if not p.exists():
+    if not p.is_file():
         raise FileNotFoundError(f"Audio file not found: {p}")
 
     # Zero-dependency native RIFF/WAVE path (any bit depth, channel count, or sample rate)
@@ -119,7 +124,8 @@ def decode_audio_16k(audio_input: str | Path | np.ndarray) -> np.ndarray:
         parsed = read_riff_wav_any_np(p)
         if parsed is not None:
             pcm, sr = parsed
-            return resample_1d_16k_np(pcm, sr, SR)
+            out = resample_1d_16k_np(pcm, sr, SR)
+            return np.ascontiguousarray(np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0), dtype=np.float32)
 
     if importlib.util.find_spec("soundfile") is not None:
         try:
@@ -128,7 +134,8 @@ def decode_audio_16k(audio_input: str | Path | np.ndarray) -> np.ndarray:
             data, sr = sf.read(str(p), dtype="float32", always_2d=False)
             if data.ndim > 1:
                 data = data.mean(axis=-1, dtype=np.float32)
-            return resample_1d_16k_np(data, int(sr), SR)
+            out = resample_1d_16k_np(data, int(sr), SR)
+            return np.ascontiguousarray(np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0), dtype=np.float32)
         except Exception:
             pass
 
@@ -464,13 +471,15 @@ def _fmt_ts(sec: float, sep: str) -> str:
 
 def format_srt(segments: list[dict[str, Any]]) -> str:
     blocks = []
-    for idx, seg in enumerate(segments, 1):
+    seq = 0
+    for seg in segments:
         txt = str(seg.get("text", "")).strip()
         if not txt:
             continue
+        seq += 1
         s = _fmt_ts(float(seg.get("start", 0.0)), ",")
         e = _fmt_ts(float(seg.get("end", 0.0)), ",")
-        blocks.append(f"{idx}\n{s} --> {e}\n{txt}\n")
+        blocks.append(f"{seq}\n{s} --> {e}\n{txt}\n")
     return "\n".join(blocks)
 
 

@@ -19,6 +19,7 @@ import math
 import shutil
 import struct
 import subprocess
+import threading
 import time
 import wave
 from pathlib import Path
@@ -409,7 +410,8 @@ def _read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
         return None
     if fmt_tag == 1:  # PCM int
         if bits == 16:
-            arr = np.frombuffer(pcm_bytes, dtype="<i2").astype(np.float32) / 32768.0
+            nb = (len(pcm_bytes) // 2) * 2
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<i2").astype(np.float32) / 32768.0
         elif bits == 24:
             n_samp = len(pcm_bytes) // 3
             b = np.frombuffer(pcm_bytes[: n_samp * 3], dtype=np.uint8).reshape(n_samp, 3)
@@ -417,20 +419,24 @@ def _read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
             i32 = np.where(i32 & 0x800000, i32 - 0x1000000, i32)
             arr = i32.astype(np.float32) / 8388608.0
         elif bits == 32:
-            arr = np.frombuffer(pcm_bytes, dtype="<i4").astype(np.float32) / 2147483648.0
+            nb = (len(pcm_bytes) // 4) * 4
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<i4").astype(np.float32) / 2147483648.0
         elif bits == 8:
             arr = (np.frombuffer(pcm_bytes, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
         else:
             return None
     elif fmt_tag == 3:  # IEEE float
         if bits == 32:
-            arr = np.frombuffer(pcm_bytes, dtype="<f4").astype(np.float32, copy=True)
+            nb = (len(pcm_bytes) // 4) * 4
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<f4").astype(np.float32, copy=True)
         elif bits == 64:
-            arr = np.frombuffer(pcm_bytes, dtype="<f8").astype(np.float32)
+            nb = (len(pcm_bytes) // 8) * 8
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<f8").astype(np.float32)
         else:
             return None
     else:
         return None
+    arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
     if channels > 1:
         n_frames = arr.shape[0] // channels
         arr = arr[: n_frames * channels].reshape(n_frames, channels).mean(axis=1)
@@ -439,18 +445,19 @@ def _read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
 
 def load_audio_mono_16k_np(audio: str | Path | np.ndarray) -> np.ndarray:
     if isinstance(audio, np.ndarray):
-        arr = audio.astype(np.float32, copy=False)
+        arr = np.nan_to_num(audio.astype(np.float32, copy=False), nan=0.0, posinf=0.0, neginf=0.0)
         if arr.ndim == 2:
             arr = arr.mean(axis=1) if arr.shape[1] <= 8 else arr.mean(axis=0)
         return np.ascontiguousarray(arr.reshape(-1), dtype=np.float32)
     p = Path(audio)
-    if not p.exists():
+    if not p.is_file():
         raise FileNotFoundError(f"Audio file not found: {p}")
     if p.suffix.lower() == ".wav":
         parsed = _read_riff_wav_any_np(p)
         if parsed is not None:
             pcm, sr = parsed
-            return np.ascontiguousarray(_resample_1d_linear_sinc_np(pcm, sr, SAMPLE_RATE), dtype=np.float32)
+            out = _resample_1d_linear_sinc_np(pcm, sr, SAMPLE_RATE)
+            return np.ascontiguousarray(np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0), dtype=np.float32)
     if shutil.which("ffmpeg") is None:
         raise RuntimeError(f"ffmpeg required to decode non-WAV audio {p}")
     proc = subprocess.run(
@@ -579,13 +586,18 @@ class CuckooCohereMLX:
 
     def __init__(self, sph_path: str | Path) -> None:
         t0 = time.perf_counter()
+        self._infer_lock = threading.Lock()
         self.sph_path = Path(sph_path)
+        if not self.sph_path.is_file():
+            raise FileNotFoundError(f"SPH3 file not found: {self.sph_path}")
         raw = self.sph_path.read_bytes()
-        if raw[:8] != SPH3_MAGIC:
+        if len(raw) < 16 or raw[:8] != SPH3_MAGIC:
             raise ValueError(f"Invalid SPH3 magic in {self.sph_path}")
         ver, hdr_len = struct.unpack("<II", raw[8:16])
         if ver != 3:
             raise ValueError(f"Unsupported SPH3 version {ver}")
+        if hdr_len == 0 or hdr_len > (64 << 20) or (16 + hdr_len) > len(raw):
+            raise ValueError(f"Truncated or oversized SPH3 header in {self.sph_path}")
         self.header = json.loads(raw[16 : 16 + hdr_len].decode("utf-8"))
         if self.header.get("model_family") not in ("cohere-transcribe-2.0", "cohere-transcribe-2.0-nano"):
             raise ValueError(f"Unexpected model_family: {self.header.get('model_family')!r}")
@@ -610,15 +622,17 @@ class CuckooCohereMLX:
         mv = memoryview(raw)[data_base:]
 
         self.lut16 = self.header["lut16"]
+        if len(self.lut16) != 16 or not all(math.isfinite(float(v)) for v in self.lut16):
+            raise ValueError("SPH3 header lut16 must contain 16 finite floats")
         self.lut16_np = np.array(self.lut16, dtype=np.float32)
         self.h64_np = make_h64_np()
         self.h64_mx = mx.array(self.h64_np, dtype=mx.float16)
 
         # Compile Metal zero-unpack kernels for all distinct K_DIMs
-        lut_hdr = "constant float LUT[16] = {" + ", ".join(f"{v:.7f}f" for v in self.lut16) + "};\n"
+        lut_hdr = "constant float LUT[16] = {" + ", ".join(f"{float(v):.7f}f" for v in self.lut16) + "};\n"
         lut_gemm_hdr = (
             "#include <metal_simdgroup_matrix>\n"
-            "constant half LUT_H[16] = {" + ", ".join(f"half({v:.7f}f)" for v in self.lut16) + "};\n"
+            "constant half LUT_H[16] = {" + ", ".join(f"half({float(v):.7f}f)" for v in self.lut16) + "};\n"
         )
         self._ku4_m1: dict[int, Any] = {}
         self._ki8_m1: dict[int, Any] = {}
@@ -626,19 +640,22 @@ class CuckooCohereMLX:
         self._ki8_mm: dict[int, Any] = {}
         kdims = sorted({int(t["stored_shape"][1]) for t in self.header["toc"] if "stored_shape" in t})
         for kd in kdims:
-            self._ku4_m1[kd] = mx.fast.metal_kernel(
-                name=f"coh_u4_m1_k{kd}",
-                input_names=["x_in", "w_u32", "gam", "n_rows"],
-                output_names=["y_out"],
-                header=lut_hdr,
-                source=_METAL_U4_M1_K256_SRC.replace("K_DIM", str(kd)),
-            )
-            self._ki8_m1[kd] = mx.fast.metal_kernel(
-                name=f"coh_i8_m1_k{kd}",
-                input_names=["x_in", "w_i8", "gam", "n_rows"],
-                output_names=["y_out"],
-                source=_METAL_I8_M1_K256_SRC.replace("K_DIM", str(kd)),
-            )
+            if kd <= 0 or (kd % 64) != 0:
+                raise ValueError(f"Invalid quantized K_DIM={kd} (must be positive multiple of 64)")
+            if (kd % 256) == 0:
+                self._ku4_m1[kd] = mx.fast.metal_kernel(
+                    name=f"coh_u4_m1_k{kd}",
+                    input_names=["x_in", "w_u32", "gam", "n_rows"],
+                    output_names=["y_out"],
+                    header=lut_hdr,
+                    source=_METAL_U4_M1_K256_SRC.replace("K_DIM", str(kd)),
+                )
+                self._ki8_m1[kd] = mx.fast.metal_kernel(
+                    name=f"coh_i8_m1_k{kd}",
+                    input_names=["x_in", "w_i8", "gam", "n_rows"],
+                    output_names=["y_out"],
+                    source=_METAL_I8_M1_K256_SRC.replace("K_DIM", str(kd)),
+                )
             self._ku4_mm[kd] = mx.fast.metal_kernel(
                 name=f"coh_u4_mm_k{kd}",
                 input_names=["x_in", "w_u32", "gam", "M_dim", "R_dim"],
@@ -659,28 +676,35 @@ class CuckooCohereMLX:
         self.r_tensors: dict[str, mx.array] = {}
         self._embed_raw_np: dict[str, np.ndarray] = {}
 
+        data_len = len(mv)
+
+        def _slice(off: int, ln: int, label: str) -> memoryview:
+            if off < 0 or ln < 0 or off + ln > data_len:
+                raise ValueError(f"Out-of-bounds SPH3 tensor slice for {label} ({off}+{ln} > {data_len})")
+            return mv[off : off + ln]
+
         for item in self.header["toc"]:
             name = item["name"]
             fmt = item["fmt"]
             if fmt == "sph3_u4_fp16":
                 R, C = int(item["stored_shape"][0]), int(item["stored_shape"][1])
-                w_np = np.frombuffer(mv[item["off_w"] : item["off_w"] + item["len_w"]], dtype=np.uint32).reshape(R, C // 8).copy()
-                s_np = np.frombuffer(mv[item["off_sc"] : item["off_sc"] + item["len_sc"]], dtype=np.float16).reshape(R, C // 64).copy()
+                w_np = np.frombuffer(_slice(int(item["off_w"]), int(item["len_w"]), name), dtype=np.uint32).reshape(R, C // 8).copy()
+                s_np = np.frombuffer(_slice(int(item["off_sc"]), int(item["len_sc"]), name), dtype=np.float16).reshape(R, C // 64).copy()
                 self.q_tensors[name] = ("u4", R, C, mx.array(w_np), mx.array(s_np))
                 if name == "dec.embed_tokens":
                     self._embed_raw_np = {"fmt": "u4", "w": w_np, "s": s_np}
             elif fmt == "sph3_i8_fp16":
                 R, C = int(item["stored_shape"][0]), int(item["stored_shape"][1])
-                w_np = np.frombuffer(mv[item["off_w"] : item["off_w"] + item["len_w"]], dtype=np.int8).reshape(R, C).copy()
-                s_np = np.frombuffer(mv[item["off_sc"] : item["off_sc"] + item["len_sc"]], dtype=np.float16).reshape(R, C // 64).copy()
+                w_np = np.frombuffer(_slice(int(item["off_w"]), int(item["len_w"]), name), dtype=np.int8).reshape(R, C).copy()
+                s_np = np.frombuffer(_slice(int(item["off_sc"]), int(item["len_sc"]), name), dtype=np.float16).reshape(R, C // 64).copy()
                 self.q_tensors[name] = ("i8", R, C, mx.array(w_np), mx.array(s_np))
                 if name == "dec.embed_tokens":
                     self._embed_raw_np = {"fmt": "i8", "w": w_np, "s": s_np}
             elif name == "cohere_vocab_json":
-                vbytes = bytes(mv[item["offset"] : item["offset"] + item["nbytes"]])
+                vbytes = bytes(_slice(int(item["offset"]), int(item["nbytes"]), name))
                 self.tokenizer = CohereSentencePieceDecoder(json.loads(vbytes.decode("utf-8")))
             elif fmt == "raw_fp16":
-                arr = np.frombuffer(mv[item["offset"] : item["offset"] + item["nbytes"]], dtype=np.float16).reshape(item["shape"]).copy()
+                arr = np.frombuffer(_slice(int(item["offset"]), int(item["nbytes"]), name), dtype=np.float16).reshape(item["shape"]).copy()
                 if name.startswith("enc.pre.conv.") and name.endswith(".w"):
                     # PyTorch OIHW -> MLX OHWI
                     arr = np.ascontiguousarray(arr.transpose(0, 2, 3, 1))
@@ -689,7 +713,7 @@ class CuckooCohereMLX:
                     arr = np.ascontiguousarray(arr.reshape(arr.shape[0], arr.shape[1], 1))
                 self.r_tensors[name] = mx.array(arr, dtype=mx.float16)
             elif fmt == "raw_fp32":
-                arr = np.frombuffer(mv[item["offset"] : item["offset"] + item["nbytes"]], dtype=np.float32).reshape(item["shape"]).copy()
+                arr = np.frombuffer(_slice(int(item["offset"]), int(item["nbytes"]), name), dtype=np.float32).reshape(item["shape"]).copy()
                 if name == "featurizer.fb":
                     self.mel_fb_np = arr  # [128, 257]
                 elif name == "featurizer.window":
@@ -716,7 +740,7 @@ class CuckooCohereMLX:
     def _lin_rot(self, xr: mx.array, name: str, bias_name: str | None = None) -> mx.array:
         fmt, R, C, w, sc = self.q_tensors[name]
         M = xr.shape[0]
-        if M == 1:
+        if M == 1 and C in self._ku4_m1:
             if fmt == "u4":
                 y = self._ku4_m1[C](
                     inputs=[xr, w, sc, mx.array(R, dtype=mx.uint32)],
@@ -764,17 +788,21 @@ class CuckooCohereMLX:
             return self.r_tensors["dec.embed_tokens"][mx.array(token_ids, dtype=mx.int32)]
         info = self._embed_raw_np
         fmt = info["fmt"]
+        n_groups = self.dec_h // 64
         rows = []
         for tid in token_ids:
-            sc = info["s"][tid].astype(np.float32)  # [16]
+            if tid < 0 or tid >= self.vocab_size:
+                rows.append(np.zeros(self.dec_h, dtype=np.float32))
+                continue
+            sc = info["s"][tid].astype(np.float32)  # [n_groups]
             if fmt == "i8":
-                w_rot = info["w"][tid].astype(np.float32).reshape(16, 64) * (sc[:, None] / 127.0)
+                w_rot = info["w"][tid].astype(np.float32).reshape(n_groups, 64) * (sc[:, None] / 127.0)
             else:
-                u = info["w"][tid]  # [128] uint32
+                u = info["w"][tid]
                 vals = np.empty(self.dec_h, dtype=np.float32)
                 for b in range(8):
                     vals[b::8] = self.lut16_np[(u >> (b * 4)) & 0xF]
-                w_rot = vals.reshape(16, 64) * sc[:, None]
+                w_rot = vals.reshape(n_groups, 64) * sc[:, None]
             # Inverse FWHT-64 (H64 is symmetric & orthogonal: H64^T = H64!)
             w_orig = (w_rot @ self.h64_np).reshape(self.dec_h)
             rows.append(w_orig)
@@ -782,7 +810,7 @@ class CuckooCohereMLX:
 
     def extract_mel_np(self, wav: np.ndarray, dither: float = 0.0) -> np.ndarray:
         """Exact CohereAsrFeatureExtractor log-mel spectrogram [T, 128] float32."""
-        x = wav.astype(np.float32, copy=True).reshape(-1)
+        x = np.nan_to_num(wav.astype(np.float32, copy=True).reshape(-1), nan=0.0, posinf=0.0, neginf=0.0)
         L = x.shape[0]
         if L < 160:
             x = np.pad(x, (0, 160 - L))
@@ -966,58 +994,67 @@ class CuckooCohereMLX:
         max_new_tokens: int = 512,
         dither: float = 0.0,
     ) -> dict[str, Any]:
-        t0 = time.perf_counter()
-        mel = self.extract_mel_np(wav, dither=dither)
-        enc_proj = self.encode(mel)
-        t_enc = time.perf_counter() - t0
+        if int(max_new_tokens) < 1:
+            raise ValueError(f"max_new_tokens must be >= 1, got {max_new_tokens}")
+        with self._infer_lock:
+            t0 = time.perf_counter()
+            mel = self.extract_mel_np(wav, dither=dither)
+            enc_proj = self.encode(mel)
+            t_enc = time.perf_counter() - t0
 
-        t1 = time.perf_counter()
-        cks, cvs = self._prepare_cross_kv(enc_proj)
-        prompt = self.tokenizer.build_prompt(language=language, mode=mode, pnc=pnc)
-        eos_id = self.tokenizer.tokens["eos"]
-        sk_cache: list[mx.array | None] = [None] * self.n_dec
-        sv_cache: list[mx.array | None] = [None] * self.n_dec
+            t1 = time.perf_counter()
+            cks, cvs = self._prepare_cross_kv(enc_proj)
+            prompt = self.tokenizer.build_prompt(language=language, mode=mode, pnc=pnc)
+            eos_id = self.tokenizer.tokens["eos"]
+            need_dec_len = len(prompt) + min(int(max_new_tokens), 2 * int(enc_proj.shape[0]) + 16) + 8
+            if need_dec_len > int(self.dec_cos.shape[0]):
+                self.dec_cos, self.dec_sin = _build_rope_tables(
+                    need_dec_len + 128, self.dec_hd, float(self.arch["dec_rope_theta"])
+                )
+                mx.eval(self.dec_cos, self.dec_sin)
+            sk_cache: list[mx.array | None] = [None] * self.n_dec
+            sv_cache: list[mx.array | None] = [None] * self.n_dec
 
-        logits = self._decode_step(prompt, 0, sk_cache, sv_cache, cks, cvs)
-        nxt = int(mx.argmax(logits).item())
-        pos = len(prompt)
-        gen: list[int] = []
-        # Dynamic speech-rate cap (25 tok/s + 16, bounded by RoPE cache) + online repetition loop guard
-        rope_cap = max(1, int(self.dec_cos.shape[0]) - pos - 1)
-        dyn_cap = min(max_new_tokens, 2 * int(enc_proj.shape[0]) + 16, rope_cap)
-        while nxt != eos_id and len(gen) < dyn_cap:
-            gen.append(nxt)
-            loop_trim = 0
-            gl = len(gen)
-            for p in range(1, 9):
-                need = 12 if p == 1 else (10 if p == 2 else 6)
-                if gl >= p * need:
-                    pat = gen[gl - p : gl]
-                    ok = True
-                    for k in range(2, need + 1):
-                        if gen[gl - k * p : gl - (k - 1) * p] != pat:
-                            ok = False
-                            break
-                    if ok:
-                        loop_trim = p * (need - 1)
-                        break
-            if loop_trim > 0:
-                del gen[-loop_trim:]
-                break
-            logits = self._decode_step([nxt], pos, sk_cache, sv_cache, cks, cvs)
+            logits = self._decode_step(prompt, 0, sk_cache, sv_cache, cks, cvs)
             nxt = int(mx.argmax(logits).item())
-            pos += 1
-        t_dec = time.perf_counter() - t1
+            pos = len(prompt)
+            gen: list[int] = []
+            # Dynamic speech-rate cap (25 tok/s + 16, bounded by RoPE cache) + online repetition loop guard
+            rope_cap = max(1, int(self.dec_cos.shape[0]) - pos - 1)
+            dyn_cap = min(int(max_new_tokens), 2 * int(enc_proj.shape[0]) + 16, rope_cap)
+            while nxt != eos_id and len(gen) < dyn_cap:
+                gen.append(nxt)
+                loop_trim = 0
+                gl = len(gen)
+                for p in range(1, 9):
+                    need = 12 if p == 1 else (10 if p == 2 else 6)
+                    if gl >= p * need:
+                        pat = gen[gl - p : gl]
+                        ok = True
+                        for k in range(2, need + 1):
+                            if gen[gl - k * p : gl - (k - 1) * p] != pat:
+                                ok = False
+                                break
+                        if ok:
+                            loop_trim = p * (need - 1)
+                            break
+                if loop_trim > 0:
+                    del gen[-loop_trim:]
+                    break
+                logits = self._decode_step([nxt], pos, sk_cache, sv_cache, cks, cvs)
+                nxt = int(mx.argmax(logits).item())
+                pos += 1
+            t_dec = time.perf_counter() - t1
 
-        text = self.tokenizer.decode(gen, skip_special_tokens=True)
-        return {
-            "text": text,
-            "tokens": gen,
-            "enc_s": t_enc,
-            "dec_s": t_dec,
-            "total_s": t_enc + t_dec,
-            "audio_s": len(wav) / float(SAMPLE_RATE),
-        }
+            text = self.tokenizer.decode(gen, skip_special_tokens=True)
+            return {
+                "text": text,
+                "tokens": gen,
+                "enc_s": t_enc,
+                "dec_s": t_dec,
+                "total_s": t_enc + t_dec,
+                "audio_s": len(wav) / float(SAMPLE_RATE),
+            }
 
     def transcribe(
         self,

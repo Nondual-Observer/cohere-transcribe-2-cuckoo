@@ -705,9 +705,129 @@ class TestRunnerEvalAndServer(unittest.TestCase):
             _ = r.read()
             self.assertEqual(r.status, 400)
             conn.close()
+
+            # Empty uploaded audio file -> 400
+            b_empty = (
+                f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"empty.wav\"\r\n"
+                f"Content-Type: audio/wav\r\n\r\n\r\n--{boundary}--\r\n"
+            ).encode("utf-8")
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request(
+                "POST",
+                "/v1/audio/transcriptions",
+                body=b_empty,
+                headers={**hdrs_base, "Content-Type": f"multipart/form-data; boundary={boundary}", "Content-Length": str(len(b_empty))},
+            )
+            r = conn.getresponse()
+            _ = r.read()
+            self.assertEqual(r.status, 400)
+            conn.close()
         finally:
             srv.shutdown()
             srv.server_close()
+
+
+class TestProductionHardening(unittest.TestCase):
+    def test_odd_byte_wav_nan_sanitization_and_sequential_srt(self) -> None:
+        with tempfile.TemporaryDirectory() as td_s:
+            td = Path(td_s)
+            # 1) Truncated odd-byte 16-bit WAV must decode cleanly without ValueError
+            w16 = _make_wav_bytes(np.array([0.25, -0.25, 0.5, -0.5], dtype=np.float32))
+            odd_p = td / "odd.wav"
+            odd_p.write_bytes(w16[:-1])
+            dec_odd = decode_audio_16k(odd_p)
+            self.assertEqual(dec_odd.shape[0], 3)
+            self.assertTrue(np.all(np.isfinite(dec_odd)))
+
+            # 2) 48 kHz float32 WAV containing NaN / +Inf / -Inf must decode finite
+            bad_f32 = np.zeros(4800, dtype=np.float32)
+            bad_f32[10] = np.nan
+            bad_f32[20] = np.inf
+            bad_f32[30] = -np.inf
+            nan_p = td / "nan48k.wav"
+            nan_p.write_bytes(_make_custom_riff_wav(bad_f32, sr=48000, channels=1, fmt_tag=3, bits=32))
+            dec_nan = decode_audio_16k(nan_p)
+            self.assertGreater(dec_nan.shape[0], 1000)
+            self.assertTrue(np.all(np.isfinite(dec_nan)))
+
+            # 3) SRT numbering must stay strictly sequential (1, 2) even when middle segment is empty
+            srt = format_srt([
+                {"start": 0.0, "end": 1.0, "text": "first"},
+                {"start": 1.0, "end": 2.0, "text": "   "},
+                {"start": 2.0, "end": 3.0, "text": "second"},
+            ])
+            self.assertIn("1\n00:00:00,000 --> 00:00:01,000\nfirst", srt)
+            self.assertIn("2\n00:00:02,000 --> 00:00:03,000\nsecond", srt)
+            self.assertNotIn("\n3\n", srt)
+
+    def test_malformed_sph_cli_bounds_and_fp16_embed_roundtrip(self) -> None:
+        if not shutil.which("cmake"):
+            return
+        with tempfile.TemporaryDirectory() as td_s:
+            td = Path(td_s)
+            bdir = td / "build"
+            subprocess.run(
+                ["cmake", "-S", str(ROOT), "-B", str(bdir), "-DCMAKE_BUILD_TYPE=Release", "-DCUCKOO_ENABLE_CUDA=OFF"],
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(["cmake", "--build", str(bdir), "-j"], check=True, capture_output=True)
+            bin_p = bdir / "cuckoo_cohere"
+
+            wav_p = td / "ok.wav"
+            wav_p.write_bytes(_make_wav_bytes(np.zeros(3200, dtype=np.float32)))
+
+            # Adversarial SPH inputs: missing keys, 100-deep nested JSON, directory path, OOB TOC offset
+            deep_json = ("[" * 100 + "]" * 100).encode("utf-8")
+            oob_json = json.dumps({
+                "model_family": "cohere-transcribe-2.0",
+                "arch": {},
+                "lut16": [0.0] * 16,
+                "toc": [{"name": "featurizer.fb", "fmt": "raw_fp32", "offset": 99999999, "nbytes": 131584}],
+            }).encode("utf-8")
+            for idx, payload in enumerate([b"{}", deep_json, oob_json]):
+                p_bad = td / f"bad_{idx}.sph"
+                hdr_pad = payload + b" " * ((-(16 + len(payload))) & 63)
+                p_bad.write_bytes(SPH3_MAGIC + struct.pack("<II", 3, len(hdr_pad)) + hdr_pad)
+                rc = subprocess.run([str(bin_p), "--sph", str(p_bad), "--wav", str(wav_p)], capture_output=True, text=True)
+                self.assertEqual(rc.returncode, 1, f"bad_{idx} returned {rc.returncode}: {rc.stderr}")
+
+            # Passing directory as --sph or invalid --threads / --max-tokens must exit 1 cleanly (no SIGABRT)
+            for bad_cmd in (
+                [str(bin_p), "--sph", str(td), "--wav", str(wav_p)],
+                [str(bin_p), "--sph", str(wav_p), "--wav", str(wav_p), "--threads", "0"],
+                [str(bin_p), "--sph", str(wav_p), "--wav", str(wav_p), "--threads", "99999"],
+                [str(bin_p), "--sph", str(wav_p), "--wav", str(wav_p), "--max-tokens", "abc"],
+            ):
+                rc = subprocess.run(bad_cmd, capture_output=True, text=True)
+                self.assertEqual(rc.returncode, 1)
+
+            # Verify --embed-fmt fp16 converter + C++17 CPU roundtrip + NaN WAV input
+            st_p, cfg_p, tok_p = _create_mini_cohere_checkpoint(td)
+            sph_f16 = td / "mini_fp16_emb.sph"
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "converter" / "convert_cohere_transcribe_2_to_sph.py"),
+                    "--safetensors", str(st_p),
+                    "--config", str(cfg_p),
+                    "--tokenizer", str(tok_p),
+                    "--embed-fmt", "fp16",
+                    "--out", str(sph_f16),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            nan_wav = td / "nan_in.wav"
+            nan_arr = np.array([0.1, np.nan, -0.1, np.inf] * 800, dtype=np.float32)
+            nan_wav.write_bytes(_make_custom_riff_wav(nan_arr, sr=16000, channels=1, fmt_tag=3, bits=32))
+            rc_ok = subprocess.run(
+                [str(bin_p), "--sph", str(sph_f16), "--wav", str(nan_wav), "--max-tokens", "6", "--threads", "2"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(rc_ok.returncode, 0, rc_ok.stderr)
 
 
 if __name__ == "__main__":

@@ -56,7 +56,8 @@ def _read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
         return None
     if fmt_tag == 1:
         if bits == 16:
-            arr = np.frombuffer(pcm_bytes, dtype="<i2").astype(np.float32) / 32768.0
+            nb = (len(pcm_bytes) // 2) * 2
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<i2").astype(np.float32) / 32768.0
         elif bits == 24:
             n_samp = len(pcm_bytes) // 3
             b = np.frombuffer(pcm_bytes[: n_samp * 3], dtype=np.uint8).reshape(n_samp, 3)
@@ -64,20 +65,24 @@ def _read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
             i32 = np.where(i32 & 0x800000, i32 - 0x1000000, i32)
             arr = i32.astype(np.float32) / 8388608.0
         elif bits == 32:
-            arr = np.frombuffer(pcm_bytes, dtype="<i4").astype(np.float32) / 2147483648.0
+            nb = (len(pcm_bytes) // 4) * 4
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<i4").astype(np.float32) / 2147483648.0
         elif bits == 8:
             arr = (np.frombuffer(pcm_bytes, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
         else:
             return None
     elif fmt_tag == 3:
         if bits == 32:
-            arr = np.frombuffer(pcm_bytes, dtype="<f4").astype(np.float32, copy=True)
+            nb = (len(pcm_bytes) // 4) * 4
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<f4").astype(np.float32, copy=True)
         elif bits == 64:
-            arr = np.frombuffer(pcm_bytes, dtype="<f8").astype(np.float32)
+            nb = (len(pcm_bytes) // 8) * 8
+            arr = np.frombuffer(pcm_bytes[:nb], dtype="<f8").astype(np.float32)
         else:
             return None
     else:
         return None
+    arr = np.nan_to_num(arr, nan=0.0, posinf=0.0, neginf=0.0)
     if channels > 1:
         nf = arr.shape[0] // channels
         arr = arr[: nf * channels].reshape(nf, channels).mean(axis=1)
@@ -86,18 +91,19 @@ def _read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
 
 def load_audio_mono_16k_np(audio: str | Path | np.ndarray) -> np.ndarray:
     if isinstance(audio, np.ndarray):
-        arr = audio.astype(np.float32, copy=False)
+        arr = np.nan_to_num(audio.astype(np.float32, copy=False), nan=0.0, posinf=0.0, neginf=0.0)
         if arr.ndim == 2:
             arr = arr.mean(axis=1) if arr.shape[1] <= 8 else arr.mean(axis=0)
         return np.ascontiguousarray(arr.reshape(-1), dtype=np.float32)
     p = Path(audio)
-    if not p.exists():
+    if not p.is_file():
         raise FileNotFoundError(f"Audio file not found: {p}")
     if p.suffix.lower() == ".wav":
         parsed = _read_riff_wav_any_np(p)
         if parsed is not None:
             pcm, sr = parsed
-            return np.ascontiguousarray(_resample_1d_np(pcm, sr, SAMPLE_RATE), dtype=np.float32)
+            out = _resample_1d_np(pcm, sr, SAMPLE_RATE)
+            return np.ascontiguousarray(np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0), dtype=np.float32)
     if shutil.which("ffmpeg") is None:
         raise RuntimeError(f"ffmpeg required to decode non-WAV audio {p}")
     proc = subprocess.run(
@@ -141,7 +147,18 @@ class CuckooCohereCudaCPP:
     def __init__(self, sph_path: str | Path, lib_path: str | Path, device: str | int = 0) -> None:
         self._lib = _bind_lib(lib_path)
         self._handle = ctypes.c_void_p(0)
-        dev_id = int(str(device).split(":")[-1]) if isinstance(device, str) and ":" in device else (0 if device in (None, "cuda", "auto") else int(device))
+        if isinstance(device, str):
+            ds = device.strip().lower()
+            if ds in ("", "cuda", "auto"):
+                dev_id = 0
+            elif ":" in ds:
+                dev_id = int(ds.split(":")[-1])
+            else:
+                dev_id = int(ds)
+        else:
+            dev_id = 0 if device is None else int(device)
+        if dev_id < 0:
+            raise ValueError(f"Invalid CUDA device id: {device!r}")
         err = ctypes.create_string_buffer(2048)
         rc = self._lib.cuckoo_cohere_cuda_create(
             str(Path(sph_path).resolve()).encode("utf-8"),
@@ -158,10 +175,19 @@ class CuckooCohereCudaCPP:
         self.weights_vram_gib = float(wg.value)
         self.peak_vram_alloc_gib = float(pg.value)
 
-    def __del__(self) -> None:
+    def close(self) -> None:
         if getattr(self, "_handle", None) and self._handle.value:
             self._lib.cuckoo_cohere_cuda_destroy(self._handle)
             self._handle = ctypes.c_void_p(0)
+
+    def __enter__(self) -> "CuckooCohereCudaCPP":
+        return self
+
+    def __exit__(self, *args: Any) -> None:
+        self.close()
+
+    def __del__(self) -> None:
+        self.close()
 
     @staticmethod
     def self_test_static(lib_path: str | Path, device_id: int = 0) -> str:
@@ -189,6 +215,10 @@ class CuckooCohereCudaCPP:
         pnc: bool = True,
         max_new_tokens: int = 512,
     ) -> dict[str, Any]:
+        if not getattr(self, "_handle", None) or not self._handle.value:
+            raise RuntimeError("CuckooCohereCudaCPP handle is closed")
+        if int(max_new_tokens) < 1:
+            raise ValueError(f"max_new_tokens must be >= 1, got {max_new_tokens}")
         pcm = load_audio_mono_16k_np(audio)
         out_ptr = ctypes.c_void_p(0)
         err = ctypes.create_string_buffer(2048)

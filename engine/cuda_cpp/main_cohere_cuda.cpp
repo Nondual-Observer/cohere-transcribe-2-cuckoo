@@ -37,11 +37,13 @@ static uint32_t rd_u32(const uint8_t *p) {
 static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out, std::string &err) {
     std::ifstream ifs(path, std::ios::binary | std::ios::ate);
     if (!ifs) { err = "Cannot open WAV: " + path; return false; }
-    size_t sz = size_t(ifs.tellg());
-    if (sz < 44) { err = "WAV file too small: " + path; return false; }
+    std::streamoff pos_end = ifs.tellg();
+    if (pos_end < 44 || pos_end > std::streamoff(1ULL << 31)) { err = "WAV file too small or invalid: " + path; return false; }
+    size_t sz = size_t(pos_end);
     std::vector<uint8_t> buf(sz);
     ifs.seekg(0);
     ifs.read(reinterpret_cast<char *>(buf.data()), std::streamsize(sz));
+    if (!ifs || size_t(ifs.gcount()) != sz) { err = "Failed reading WAV: " + path; return false; }
     if (std::memcmp(buf.data(), "RIFF", 4) != 0 || std::memcmp(buf.data() + 8, "WAVE", 4) != 0) {
         err = "Not a RIFF/WAVE file (convert mp3/m4a/flac via ffmpeg or use run_cohere.py): " + path;
         return false;
@@ -53,7 +55,7 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out, 
     size_t pos = 12;
     while (pos + 8 <= sz) {
         uint32_t csz = rd_u32(buf.data() + pos + 4);
-        if (pos + 8 + csz > sz) break;
+        if (size_t(csz) > sz - (pos + 8)) break;
         if (std::memcmp(buf.data() + pos, "fmt ", 4) == 0 && csz >= 16) {
             fmt = rd_u16(buf.data() + pos + 8);
             ch = rd_u16(buf.data() + pos + 10);
@@ -64,15 +66,18 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out, 
             data_ptr = buf.data() + pos + 8;
             data_sz = csz;
         }
-        pos += 8 + ((csz + 1) & ~1U);
+        size_t adv = 8ULL + size_t(csz) + size_t(csz & 1U);
+        if (adv > sz - pos) break;
+        pos += adv;
     }
-    if (!data_ptr || ch == 0 || sr == 0 || (fmt != 1 && fmt != 3)) {
-        err = "Unsupported WAV format (expected PCM16/PCM24/PCM32 or IEEE float32)";
+    if (!data_ptr || ch == 0 || ch > 64 || sr == 0 || sr > 768000 || (fmt != 1 && fmt != 3)) {
+        err = "Unsupported WAV format (expected PCM8/16/24/32 or IEEE float32/64)";
         return false;
     }
     size_t bps = bits / 8;
     if (bps == 0) { err = "Invalid WAV bit depth"; return false; }
     size_t frames = data_sz / (bps * ch);
+    if (frames == 0) { out.clear(); return true; }
     std::vector<float> mono(frames, 0.0f);
     for (size_t i = 0; i < frames; ++i) {
         double acc = 0.0;
@@ -81,7 +86,11 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out, 
             if (fmt == 3 && bits == 32) {
                 float v = 0.0f;
                 std::memcpy(&v, s, 4);
-                acc += double(v);
+                acc += std::isfinite(v) ? double(v) : 0.0;
+            } else if (fmt == 3 && bits == 64) {
+                double v = 0.0;
+                std::memcpy(&v, s, 8);
+                acc += std::isfinite(v) ? v : 0.0;
             } else if (fmt == 1 && bits == 16) {
                 int16_t v = int16_t(rd_u16(s));
                 acc += double(v) / 32768.0;
@@ -92,9 +101,15 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out, 
             } else if (fmt == 1 && bits == 32) {
                 int32_t v = int32_t(rd_u32(s));
                 acc += double(v) / 2147483648.0;
+            } else if (fmt == 1 && bits == 8) {
+                acc += (double(s[0]) - 128.0) / 128.0;
+            } else {
+                err = "Unsupported WAV bit depth";
+                return false;
             }
         }
-        mono[i] = float(acc / double(ch));
+        float mv = float(acc / double(ch));
+        mono[i] = std::isfinite(mv) ? mv : 0.0f;
     }
     if (sr == 16000) {
         out = std::move(mono);
@@ -153,7 +168,15 @@ int main(int argc, char **argv) {
             std::string dv = argv[++i];
             if (dv.rfind("cuda:", 0) == 0) dv = dv.substr(5);
             if (dv != "cuda" && dv != "auto") device_id = std::atoi(dv.c_str());
-        } else if (a == "--max-tokens" && need()) max_tokens = std::atoi(argv[++i]);
+        } else if (a == "--max-tokens" && need()) {
+            char *ep = nullptr;
+            long v = std::strtol(argv[++i], &ep, 10);
+            if (ep == argv[i] || *ep != '\0' || v < 1 || v > 4096) {
+                std::fprintf(stderr, "[ERROR] Invalid --max-tokens (expected 1..4096)\n");
+                return 1;
+            }
+            max_tokens = int(v);
+        }
         else if (a == "--out" && need()) out_path = argv[++i];
         else if (a == "--json" && need()) json_path = argv[++i];
         else {
@@ -228,8 +251,28 @@ int main(int argc, char **argv) {
                 if (js[p] == '\\' && p + 1 < js.size()) {
                     char c = js[++p];
                     if (c == 'n') text.push_back('\n');
+                    else if (c == 'r') text.push_back('\r');
                     else if (c == 't') text.push_back('\t');
-                    else text.push_back(c);
+                    else if (c == 'b') text.push_back('\b');
+                    else if (c == 'f') text.push_back('\f');
+                    else if (c == 'u' && p + 4 < js.size()) {
+                        unsigned cp = 0;
+                        bool ok_hex = true;
+                        for (int h = 1; h <= 4; ++h) {
+                            char hc = js[p + size_t(h)];
+                            cp <<= 4;
+                            if (hc >= '0' && hc <= '9') cp |= unsigned(hc - '0');
+                            else if (hc >= 'a' && hc <= 'f') cp |= unsigned(10 + hc - 'a');
+                            else if (hc >= 'A' && hc <= 'F') cp |= unsigned(10 + hc - 'A');
+                            else { ok_hex = false; break; }
+                        }
+                        if (ok_hex && cp < 0x80u) {
+                            text.push_back(char(cp));
+                            p += 4;
+                        } else {
+                            text.push_back(c);
+                        }
+                    } else text.push_back(c);
                 } else {
                     text.push_back(js[p]);
                 }
