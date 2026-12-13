@@ -28,9 +28,9 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 ![GPU Speed: Cohere Transcribe 2.0 & Nano (EN)](cards/card_cohere_cuckoo_03_speed_gpu_en.png)
 
-- **Pure CPU Speed (Intel Xeon 2.0 GHz AVX2, 1 Physical Core / 2 Threads):** without GPU or Python, standalone C++17 AVX2 accelerates 2.15B 2.33x to real-time parity (1.00x vs. 0.43x) and doubles Nano throughput 2.00x (3.80x vs. 1.90x; 3.59x vs. 1.91x on 1 thread).
+- **Pure CPU Speed (x86_64 AVX2 and ARM64 NEON):** without GPU or Python, C++17 AVX2 on 1 physical Intel Xeon core (2 threads) reaches 1.00x on 2.15B (2.33x faster than 16-bit BF16) and 3.80x on Nano (2.00x faster). On ARM64 NEON with SDOT (8 cores, measured on Apple M1 Max CPU), 2.15B reaches 15.7x (23.8x faster than BF16) and Nano reaches 33.1x (10.9x faster).
 
-![Pure CPU Speed on Intel Xeon AVX2 (EN)](cards/card_cohere_cuckoo_03b_speed_cpu_en.png)
+![Pure CPU Speed on x86_64 AVX2 and ARM64 NEON (EN)](cards/card_cohere_cuckoo_03b_speed_cpu_en.png)
 
 - **Open ASR Leaderboard v1.18.2 (69,884 Clips, 154.6 Hours, 0% Cutoffs):** across all 7 full public splits, data-free 1.15 GB Cuckoo 2.15B matches 16-bit at 4.40% vs. 4.39% (+0.01 pp), while 288 MB Cuckoo Nano lowers 7-split WER by 0.15 pp below published 16-bit Nano (5.07% vs. 5.22%) and beats our explicit English T4 control run on URGENT 2024 (8.70% vs. 8.94%).
 

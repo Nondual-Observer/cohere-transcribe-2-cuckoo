@@ -28,9 +28,9 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ![Скорость GPU: Cohere Transcribe 2.0 и Nano (RU)](cards/card_cohere_cuckoo_03_speed_gpu_ru.png)
 
-- **Скорость на чистом CPU (Intel Xeon 2,0 ГГц AVX2, 1 физ. ядро / 2 потока):** без видеокарты и без Python автономный C++17 AVX2 ускоряет 2.15B в 2,33 раза до реального времени (1,00x против 0,43x) и удваивает скорость Nano в 2,00 раза (3,80x против 1,90x; 3,59x против 1,91x на 1 потоке).
+- **Скорость на чистом CPU (x86_64 AVX2 и ARM64 NEON):** без GPU и без Python C++17 AVX2 на 1 физ. ядре Intel Xeon (2 потока) даёт 1,00x на 2.15B (в 2,33 раза быстрее 16-bit BF16) и 3,80x на Nano (в 2,00 раза быстрее). На ARM64 NEON с SDOT (8 ядер, стенд Apple M1 Max CPU) 2.15B выходит на 15,7x (в 23,8 раза быстрее BF16), а Nano на 33,1x (в 10,9 раза быстрее).
 
-![Скорость чистого CPU на Intel Xeon AVX2 (RU)](cards/card_cohere_cuckoo_03b_speed_cpu_ru.png)
+![Скорость чистого CPU на x86_64 AVX2 и ARM64 NEON (RU)](cards/card_cohere_cuckoo_03b_speed_cpu_ru.png)
 
 - **Open ASR Leaderboard v1.18.2 (69 884 записи, 154,6 ч, 0% обрывов):** по всем 7 полным открытым сплитам data-free Cuckoo 2.15B (1,15 ГБ) держит паритет с 16-bit на уровне 4,40% против 4,39% (+0,01 п.п.), а 288 МБ Cuckoo Nano снижает ошибку на 0,15 п.п. ниже опубликованного 16-bit Nano (5,07% против 5,22%) и выигрывает контрольный прогон 16-bit Nano с `language=en` на URGENT 2024 (8,70% против 8,94%).
 

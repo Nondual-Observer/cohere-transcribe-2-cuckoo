@@ -210,5 +210,27 @@
     "speedup_2b_vs_bf16_x": 2.33,
     "speedup_nano_vs_bf16_x": 2.00,
     "speedup_nano_t1_vs_bf16_x": 1.88
+  },
+  "pure_cpu_arm64_neon_head_to_head": {
+    "hardware": "ARM64 NEON + SDOT (CPU-only stand on Apple M1 Max, 8 performance cores)",
+    "short_label": "ARM64 NEON",
+    "audio_duration_s": 35.7,
+    "official_baseline_engine": "Official transformers 5.27.1 + PyTorch 2.15.0 CPU (ARM64)",
+    "cuckoo_engine": "Cuckoo C++17 ARM64 NEON+SDOT Q4xQ8/Q8xQ8 integer SIMD (vqtbl1q_s8 + vdotq_s32, L1 KB=32 4x4)",
+    "cuckoo_2b_t8": {"file_gb": 1.148, "threads": 8, "cold_load_s": 0.574, "peak_rss_gb": 1.494, "rtfx": 15.74},
+    "official_16bit_2b_bf16_t8": {"file_gb": 4.295, "threads": 8, "cold_load_s": 0.671, "peak_rss_gb": 5.017, "rtfx": 0.66},
+    "official_32bit_2b_fp32_t8": {"file_gb": 4.295, "threads": 8, "cold_load_s": 1.356, "peak_rss_gb": 13.555, "rtfx": 2.99},
+    "cuckoo_nano_t8": {"file_gb": 0.288, "threads": 8, "cold_load_s": 0.131, "peak_rss_gb": 0.582, "rtfx": 33.13},
+    "official_16bit_nano_bf16_t8": {"file_gb": 0.912, "threads": 8, "cold_load_s": 0.381, "peak_rss_gb": 1.576, "rtfx": 3.05},
+    "official_32bit_nano_fp32_t8": {"file_gb": 0.912, "threads": 8, "cold_load_s": 0.502, "peak_rss_gb": 3.514, "rtfx": 8.79},
+    "cuckoo_nano_t1": {"file_gb": 0.288, "threads": 1, "cold_load_s": 0.091, "peak_rss_gb": 0.594, "rtfx": 12.38},
+    "official_16bit_nano_bf16_t1": {"file_gb": 0.912, "threads": 1, "cold_load_s": 0.376, "peak_rss_gb": 1.575, "rtfx": 1.73},
+    "ram_reduction_2b_vs_bf16_x": 3.36,
+    "ram_reduction_nano_vs_bf16_x": 2.71,
+    "speedup_2b_vs_bf16_x": 23.85,
+    "speedup_nano_vs_bf16_x": 10.86,
+    "speedup_nano_t1_vs_bf16_x": 7.16,
+    "speedup_2b_vs_fp32_x": 5.26,
+    "speedup_nano_vs_fp32_x": 3.77
   }
 }

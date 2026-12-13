@@ -16,7 +16,7 @@ Cohere Transcribe 2.0 (2.15B parameters) and its compact sibling Cohere Transcri
 
 This work packages both Cohere Transcribe 2.0 (2.15B) and Cohere Transcribe 2.0 Nano (456M) into standalone, 100% data-free 4-bit `.sph` containers without fine-tuning or calibration audio. Every weight matrix, float64-folded BatchNorm layer, exact FP32 Slaney mel filterbank, and the complete 16,384-token SentencePiece vocabulary live inside one binary file, executed directly without 16-bit unpacking across Apple Silicon (MLX Metal), NVIDIA GPUs (native CUDA C++17), and pure CPU (C++17 AVX2 / NEON).
 
-We evaluated all four builds across three practical hardware environments: NVIDIA Tesla T4 (CUDA), Apple M1 Max GPU (32 GB unified memory, Metal), and Google Colab Intel Xeon 2.0 GHz x86_64 AVX2 CPU without GPU acceleration (1 physical core, 2 threads).
+We evaluated all four builds across four practical environments: NVIDIA Tesla T4 (CUDA), Apple M1 Max GPU (Metal), Google Colab Intel Xeon 2.0 GHz x86_64 AVX2 CPU (1 physical core, 2 threads), and ARM64 NEON with SDOT CPU without GPU acceleration (8 cores, measured on Apple M1 Max).
 
 - **16-bit (2.15B and Nano):** original unquantized Cohere Transcribe 2.0 (4.30 GB) and Cohere Transcribe 2.0 Nano (0.91 GB) running in the official Hugging Face transformers 5.27 PyTorch engine across Tesla T4 (CUDA FP16), Apple M1 Max GPU (MPS FP16/BF16), and Google Colab Intel Xeon (CPU BF16);
 - **Cuckoo 2.15B:** data-free spherical 4-bit container `cohere_transcribe_2_cuckoo.sph` weighing 1.15 GB (3.74x smaller than 16-bit);
@@ -25,7 +25,7 @@ We evaluated all four builds across three practical hardware environments: NVIDI
 **Summary of verified results:**
 
 1. **GPU memory and speed gains on both models.** On NVIDIA Tesla T4, native CUDA C++17 reduces peak VRAM 3.48x for 2.15B and 2.42x for Nano while running 3.33x faster for 2.15B and 3.29x faster for Nano against the official 16-bit baseline. On Apple M1 Max GPU, Cuckoo MLX cuts peak GPU memory 3.33x for 2.15B and 3.24x for Nano while running 2.05x and 2.81x faster than 16-bit FP16.
-2. **Pure CPU memory and speed without GPU.** Without GPU or Python, standalone C++17 AVX2 cuts peak host RAM 3.96x for 2.15B and 4.25x for Nano on Google Colab Intel Xeon (1 physical core, 2 threads) while accelerating 2.15B 2.33x to real-time parity (1.00x vs. 0.43x) and doubling Nano speed 2.00x (3.80x vs. 1.90x).
+2. **Pure CPU memory and speed without GPU.** Without GPU or Python, standalone C++17 cuts peak host RAM 3.96x for 2.15B and 4.25x for Nano on Intel Xeon AVX2 while accelerating 2.15B 2.33x to real-time parity (1.00x) and Nano 2.00x (3.80x); on 8-core ARM64 NEON with SDOT, Cuckoo reaches 15.7x on 2.15B and 33.1x on Nano.
 3. **Full Open ASR parity on 2.15B and win on Nano.** Across all 7 public splits of Open ASR Leaderboard v1.18.2 (69,884 clips, zero ceiling cutoffs), data-free Cuckoo 2.15B matches 16-bit at 4.40% vs. 4.39% (+0.01 pp). On the same 7 splits, 288 MB Cuckoo Nano lowers average WER by 0.15 pp below published 16-bit Nano (5.07% vs. 5.22%), and also beats our explicit English Tesla T4 control run of 16-bit Nano on noisy URGENT 2024 (8.70% vs. 8.94%).
 4. **Conversational and accented English.** Across 3 open dialogue and accented corpora (425 recordings, 15,367 words), Cuckoo 2.15B lowers mean WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops), while Cuckoo Nano tracks 16-bit Nano closely (7.77% vs. 7.66%) and wins on CORAAL (8.45% vs. 8.50%).
 
@@ -132,11 +132,11 @@ For the flagship 2.15B build, Cuckoo cuts peak RAM 3.96x on Intel Xeon AVX2 (1.3
 
 On Apple M1 Max GPU, Cuckoo runs 2.05x faster than 16-bit FP16 on 2.15B and 2.81x faster on Nano, beating default BF16 by over 4x. On NVIDIA Tesla T4, native CUDA C++17 accelerates transcription 3.33x on 2.15B (with a 39x faster cold load) and 3.29x on Nano.
 
-![Pure CPU Speed on Intel Xeon AVX2 (EN)](../cards/card_cohere_cuckoo_03b_speed_cpu_en.png)
+![Pure CPU Speed on x86_64 AVX2 and ARM64 NEON (EN)](../cards/card_cohere_cuckoo_03b_speed_cpu_en.png)
 
-*Figure 6. Pure CPU transcription speed (times real-time) without GPU acceleration on Google Colab Intel Xeon 2.0 GHz AVX2 (1 physical core, 2 threads, beam = 1).*
+*Figure 6. Pure CPU transcription speed (times real-time) without GPU acceleration on x86_64 AVX2 (Intel Xeon 2.0 GHz, 1 core / 2 threads) and ARM64 NEON with SDOT (8 cores on Apple M1 Max, CPU only, beam = 1).*
 
-Without GPU or Python on a single physical x86_64 core, integer SIMD unpacking in standalone C++17 AVX2 accelerates the full 2.15B model 2.33x to real-time parity and doubles Nano throughput 2.00x, including single-thread runs; exact measurements appear in Tables 4.1 and 4.2 below.
+Without GPU or Python, integer SIMD kernels accelerate both architectures across all thread counts: C++17 AVX2 reaches real-time 1.00x on 2.15B (2.33x faster) and 3.80x on Nano (2.00x faster) on a single Xeon core, while ARM64 NEON with SDOT reaches 15.7x on 2.15B and 33.1x on Nano; full numbers appear in Tables 4.1 and 4.2 below.
 
 ### 4.1 GPU Head-to-Head Summary
 
@@ -153,18 +153,24 @@ Without GPU or Python on a single physical x86_64 core, integer SIMD unpacking i
 | Apple M1 Max GPU (Official 16-bit BF16) | 16-bit Nano | 0.91 GB | 0.79 s | 1.85 GB | 27.0x |
 | Apple M1 Max GPU (MLX Metal) | **Cuckoo Nano** | **0.29 GB** | **0.15 s** | **0.57 GB** | **108.6x** |
 
-### 4.2 Pure CPU Head-to-Head Summary (Intel Xeon 2.0 GHz AVX2)
+### 4.2 Pure CPU Head-to-Head Summary (x86_64 AVX2 and ARM64 NEON)
 
 | Hardware and Engine | Model | File Size | Cold Load | Peak RAM | Speed (x RT) ↑ |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| Colab Intel Xeon AVX2 (Official BF16, 2t) | 16-bit 2.15B | 4.30 GB | 3.09 s | 5.36 GB | 0.43x |
-| Colab Intel Xeon AVX2 (Pure C++17, 2t) | **Cuckoo 2.15B** | **1.15 GB** | **0.84 s** | **1.35 GB** | **1.00x** |
-| Colab Intel Xeon AVX2 (Official BF16, 2t) | 16-bit Nano | 0.91 GB | 1.15 s | 1.97 GB | 1.90x |
-| Colab Intel Xeon AVX2 (Pure C++17, 2t) | **Cuckoo Nano** | **0.29 GB** | **0.22 s** | **0.46 GB** | **3.80x** |
-| Colab Intel Xeon AVX2 (Official BF16, 1t) | 16-bit Nano | 0.91 GB | 0.91 s | 1.95 GB | 1.91x |
-| Colab Intel Xeon AVX2 (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.23 s** | **0.46 GB** | **3.59x** |
+| x86_64 AVX2 Xeon 2.0 GHz (Official BF16, 2t) | 16-bit 2.15B | 4.30 GB | 3.09 s | 5.36 GB | 0.43x |
+| x86_64 AVX2 Xeon 2.0 GHz (Pure C++17, 2t) | **Cuckoo 2.15B** | **1.15 GB** | **0.84 s** | **1.35 GB** | **1.00x** |
+| x86_64 AVX2 Xeon 2.0 GHz (Official BF16, 2t) | 16-bit Nano | 0.91 GB | 1.15 s | 1.97 GB | 1.90x |
+| x86_64 AVX2 Xeon 2.0 GHz (Pure C++17, 2t) | **Cuckoo Nano** | **0.29 GB** | **0.22 s** | **0.46 GB** | **3.80x** |
+| x86_64 AVX2 Xeon 2.0 GHz (Official BF16, 1t) | 16-bit Nano | 0.91 GB | 0.91 s | 1.95 GB | 1.91x |
+| x86_64 AVX2 Xeon 2.0 GHz (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.23 s** | **0.46 GB** | **3.59x** |
+| ARM64 NEON on M1 Max CPU (Official BF16, 8t) | 16-bit 2.15B | 4.30 GB | 0.67 s | 5.02 GB | 0.66x |
+| ARM64 NEON on M1 Max CPU (Pure C++17, 8t) | **Cuckoo 2.15B** | **1.15 GB** | **0.57 s** | **1.49 GB** | **15.74x** |
+| ARM64 NEON on M1 Max CPU (Official BF16, 8t) | 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB | 3.05x |
+| ARM64 NEON on M1 Max CPU (Pure C++17, 8t) | **Cuckoo Nano** | **0.29 GB** | **0.13 s** | **0.58 GB** | **33.13x** |
+| ARM64 NEON on M1 Max CPU (Official BF16, 1t) | 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB | 1.73x |
+| ARM64 NEON on M1 Max CPU (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.09 s** | **0.59 GB** | **12.38x** |
 
-*Note: All official baselines were measured with Hugging Face transformers 5.27+ on the exact same 35.7 s official English clips (71.4 s on T4). By default `from_pretrained` loads checkpoint-native BF16; forcing FP32 on Xeon CPU reaches 1.08x for 2.15B and 3.80x for Nano (matching Cuckoo Nano speed while requiring 10.72 GB and 3.81 GB RAM, 7.9x to 8.2x more RAM than Cuckoo C++17).*
+*Note: All official baselines were measured with Hugging Face transformers 5.27+ on the exact same 35.7 s official English clips (71.4 s on T4). By default `from_pretrained` loads checkpoint-native BF16; forcing FP32 on Xeon CPU reaches 1.08x for 2.15B and 3.80x for Nano at 10.72 GB and 3.81 GB RAM, while forcing FP32 on 8-core ARM64 reaches 2.99x for 2.15B (13.56 GB RAM) and 8.79x for Nano (3.51 GB RAM), still 3.77x to 5.26x slower than Cuckoo C++17.*
 
 ---
 

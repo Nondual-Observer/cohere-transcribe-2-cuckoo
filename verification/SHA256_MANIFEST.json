@@ -23,20 +23,20 @@
       "size_bytes": 3896
     },
     "README.md": {
-      "sha256": "1e4545776703234446a28ddfcf064e068c030e15968abeddf1216f9af039a3f4",
-      "size_bytes": 13268
+      "sha256": "bfa05e1652e1163e3b45d36104b6b3f64436d46d30d0ee7cc8f7700ea937dab5",
+      "size_bytes": 13378
     },
     "README_RU.md": {
-      "sha256": "db24cfafba1920ccff5a6702f60b920e64a3343146aa41f804269406d6618ffd",
-      "size_bytes": 17015
+      "sha256": "57eec4a1b382ca5ee984f2d93fa52a1ab6fd9c2ecd6f21a70ae087ffc12e6c4c",
+      "size_bytes": 17078
     },
     "article/ARTICLE_EN.md": {
-      "sha256": "5386f789c13ed98dd4b4ef57f6d817023e6686bbc635b27de318286246c5072b",
-      "size_bytes": 21042
+      "sha256": "a2d0df1e814a90cba073e68905460226c123a9e27be4c842f6b460c6dff231de",
+      "size_bytes": 21934
     },
     "article/ARTICLE_RU.md": {
-      "sha256": "4edfe903ce3aeb377b162c983157b043133e90b1b00dd05d0cdaa1fc6f3433fa",
-      "size_bytes": 29887
+      "sha256": "813b2761cf24f5e6fbe46a51a22b9d204db18cb429c195d36083910b4084101e",
+      "size_bytes": 30960
     },
     "cards/card_cohere_cuckoo_01_specs_en.png": {
       "sha256": "dc6adf91e2a04c27a6c4a06653e691c825c10f47f506d881baf68e9c4120a33b",
@@ -71,12 +71,12 @@
       "size_bytes": 75746
     },
     "cards/card_cohere_cuckoo_03b_speed_cpu_en.png": {
-      "sha256": "12a16d17323211b28fe0a1985680c287f8d07dedb683b7135c71b3b61dbac7d4",
-      "size_bytes": 63050
+      "sha256": "e3882f431cec00b3abcfcba11f2455ecba6270117022bbe0ef4b8651aecff596",
+      "size_bytes": 71979
     },
     "cards/card_cohere_cuckoo_03b_speed_cpu_ru.png": {
-      "sha256": "aeb27965bbb384d2aa4e62d704d4038ea6766d55019d4de0e1a0b416d162eeac",
-      "size_bytes": 65874
+      "sha256": "3b4713c2ca2b92679bc947821035e9b1823640eb3909d42d61692afcdf88d3b1",
+      "size_bytes": 76208
     },
     "cards/card_cohere_cuckoo_04_open_asr_en.png": {
       "sha256": "98f0b3159d687b1892006eab2a565417244af05166cfb8a84eb65ec5f584552a",
@@ -159,8 +159,8 @@
       "size_bytes": 40753
     },
     "verification/METRICS_CERTIFICATE.json": {
-      "sha256": "e9d801e1a7ac73ae64bd14bd48c30a11a6e48a4e43915a203d4730a160b95af9",
-      "size_bytes": 10555
+      "sha256": "52a3e64b90dc081a0398335825818263715aeb3bd2308b3a4d0930dbe1eee654",
+      "size_bytes": 12201
     },
     "verification/verify_repo_integrity.py": {
       "sha256": "4ff686dd5255d95e44319d58db179df7cf9156fcd9a5700d5e4dfaaab370041c",
@@ -173,10 +173,10 @@
     "CMakeLists.txt": "b62ac4d9a33292effcf753eaca78e3d9f6f716645a8918df970e3e7c825d7eae",
     "DATASETS_AND_LICENSES.md": "f5dbe45870baa62d0004f9afd70b4bf96b38f826a8823d95e0533f9f3d145db7",
     "LICENSE": "4f6aec577d064e5e750a185d5b86d12525c2beef9ad0cc51a0b9613a6c60f766",
-    "README.md": "1e4545776703234446a28ddfcf064e068c030e15968abeddf1216f9af039a3f4",
-    "README_RU.md": "db24cfafba1920ccff5a6702f60b920e64a3343146aa41f804269406d6618ffd",
-    "article/ARTICLE_EN.md": "5386f789c13ed98dd4b4ef57f6d817023e6686bbc635b27de318286246c5072b",
-    "article/ARTICLE_RU.md": "4edfe903ce3aeb377b162c983157b043133e90b1b00dd05d0cdaa1fc6f3433fa",
+    "README.md": "bfa05e1652e1163e3b45d36104b6b3f64436d46d30d0ee7cc8f7700ea937dab5",
+    "README_RU.md": "57eec4a1b382ca5ee984f2d93fa52a1ab6fd9c2ecd6f21a70ae087ffc12e6c4c",
+    "article/ARTICLE_EN.md": "a2d0df1e814a90cba073e68905460226c123a9e27be4c842f6b460c6dff231de",
+    "article/ARTICLE_RU.md": "813b2761cf24f5e6fbe46a51a22b9d204db18cb429c195d36083910b4084101e",
     "cards/card_cohere_cuckoo_01_specs_en.png": "dc6adf91e2a04c27a6c4a06653e691c825c10f47f506d881baf68e9c4120a33b",
     "cards/card_cohere_cuckoo_01_specs_ru.png": "4b739e8862a7df952ed95da7e13089d8dac56dc365b5a9b88ea76c40c1c62f70",
     "cards/card_cohere_cuckoo_01b_specs_nano_en.png": "d29b8401547c1ea899483862abd677976c529073d3a5f52b4ff409fa8664cd37",
@@ -185,8 +185,8 @@
     "cards/card_cohere_cuckoo_02_memory_ru.png": "8b1e931ef01b447e019c4045aee1b846e7f034d365e891c2558533c7c1913eef",
     "cards/card_cohere_cuckoo_03_speed_gpu_en.png": "043906c243c2bffb22020cfbfd101814cedaf01bad2222d4ab931efb0abf0db9",
     "cards/card_cohere_cuckoo_03_speed_gpu_ru.png": "30e67cbad02dc58c701799ab3733697a8e2725982727bfcd47a5487aea1c349e",
-    "cards/card_cohere_cuckoo_03b_speed_cpu_en.png": "12a16d17323211b28fe0a1985680c287f8d07dedb683b7135c71b3b61dbac7d4",
-    "cards/card_cohere_cuckoo_03b_speed_cpu_ru.png": "aeb27965bbb384d2aa4e62d704d4038ea6766d55019d4de0e1a0b416d162eeac",
+    "cards/card_cohere_cuckoo_03b_speed_cpu_en.png": "e3882f431cec00b3abcfcba11f2455ecba6270117022bbe0ef4b8651aecff596",
+    "cards/card_cohere_cuckoo_03b_speed_cpu_ru.png": "3b4713c2ca2b92679bc947821035e9b1823640eb3909d42d61692afcdf88d3b1",
     "cards/card_cohere_cuckoo_04_open_asr_en.png": "98f0b3159d687b1892006eab2a565417244af05166cfb8a84eb65ec5f584552a",
     "cards/card_cohere_cuckoo_04_open_asr_ru.png": "0a1ff2bea793d58ab881b563fbf75a4e509dbc85f9be7ef96fcc56944f0f90cb",
     "cards/card_cohere_cuckoo_05_conversational_en.png": "5c6eaf32d3755afde493d82b8a3efcfe2e4f4bef4a76ad78a1685abc4cfd620d",
@@ -207,7 +207,7 @@
     "run_cohere.py": "c7d8f197868f66fac8d3520fa7f7a2fdcf99df7b4afa4b32dee666e2bf289838",
     "server_cohere.py": "0c01dd20e64f59fb62426d54ba051a29a649d3f5d5e29e5cb591437876c2ebc5",
     "tests/test_cohere_cuckoo.py": "05e29d3af9542a329695820399619b7b7e14c371bc393e899f7b10b309017778",
-    "verification/METRICS_CERTIFICATE.json": "e9d801e1a7ac73ae64bd14bd48c30a11a6e48a4e43915a203d4730a160b95af9",
+    "verification/METRICS_CERTIFICATE.json": "52a3e64b90dc081a0398335825818263715aeb3bd2308b3a4d0930dbe1eee654",
     "verification/verify_repo_integrity.py": "4ff686dd5255d95e44319d58db179df7cf9156fcd9a5700d5e4dfaaab370041c"
   }
 }
