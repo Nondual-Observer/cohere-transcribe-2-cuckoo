@@ -114,6 +114,7 @@
   },
   "apple_m1_max_head_to_head": {
     "audio_duration_s": 35.7,
+    "official_baseline_engine": "Official transformers 5.27.1 + PyTorch 2.15.0 (MPS)",
     "cuckoo_mlx_2b": {
       "file_gb": 1.148,
       "cold_load_s": 0.919,
@@ -122,13 +123,21 @@
       "process_rss_gb": 2.108,
       "rtfx": 42.74
     },
-    "official_16bit_bf16_2b": {
+    "official_16bit_pytorch_mps_fp16_2b": {
       "file_gb": 4.295,
-      "cold_load_s": 20.210,
-      "weights_gpu_gb": 4.254,
-      "peak_gpu_gb": 4.735,
-      "process_rss_gb": 5.812,
-      "rtfx": 54.62
+      "cold_load_s": 2.023,
+      "weights_gpu_gb": 4.417,
+      "peak_gpu_gb": 5.166,
+      "process_rss_gb": 9.050,
+      "rtfx": 20.84
+    },
+    "official_16bit_pytorch_mps_bf16_default_2b": {
+      "file_gb": 4.295,
+      "cold_load_s": 4.719,
+      "weights_gpu_gb": 4.417,
+      "peak_gpu_gb": 5.166,
+      "process_rss_gb": 0.648,
+      "rtfx": 9.35
     },
     "cuckoo_mlx_nano": {
       "file_gb": 0.288,
@@ -138,18 +147,39 @@
       "process_rss_gb": 0.783,
       "rtfx": 108.63
     },
-    "official_16bit_bf16_nano": {
+    "official_16bit_pytorch_mps_fp16_nano": {
       "file_gb": 0.912,
-      "cold_load_s": 2.205,
-      "weights_gpu_gb": 0.886,
-      "peak_gpu_gb": 1.228,
-      "process_rss_gb": 2.607,
-      "rtfx": 114.98
-    }
+      "cold_load_s": 0.820,
+      "weights_gpu_gb": 0.951,
+      "peak_gpu_gb": 1.848,
+      "process_rss_gb": 2.261,
+      "rtfx": 38.61
+    },
+    "official_16bit_pytorch_mps_bf16_default_nano": {
+      "file_gb": 0.912,
+      "cold_load_s": 0.794,
+      "weights_gpu_gb": 0.951,
+      "peak_gpu_gb": 1.848,
+      "process_rss_gb": 0.679,
+      "rtfx": 27.04
+    },
+    "speedup_2b_vs_fp16_x": 2.05,
+    "speedup_2b_vs_bf16_default_x": 4.57,
+    "gpu_mem_reduction_2b_x": 3.33,
+    "speedup_nano_vs_fp16_x": 2.81,
+    "speedup_nano_vs_bf16_default_x": 4.02,
+    "gpu_mem_reduction_nano_x": 3.24
   },
-  "pure_cpu_cpp17_arm64": {
-    "cuckoo_2b_t8": {"file_gb": 1.148, "threads": 8, "cold_load_s": 1.05, "peak_rss_gb": 1.237, "rtfx": 1.75},
-    "cuckoo_nano_t8": {"file_gb": 0.288, "threads": 8, "cold_load_s": 0.12, "peak_rss_gb": 0.378, "rtfx": 6.76},
-    "cuckoo_nano_t1": {"file_gb": 0.288, "threads": 1, "cold_load_s": 0.09, "peak_rss_gb": 0.377, "rtfx": 1.31}
+  "pure_cpu_arm64_head_to_head": {
+    "audio_duration_s": 35.7,
+    "official_baseline_engine": "Official transformers 5.27.1 + PyTorch 2.15.0 (CPU)",
+    "cuckoo_2b_t8": {"file_gb": 1.148, "threads": 8, "cold_load_s": 1.05, "peak_rss_gb": 1.385, "rtfx": 1.68},
+    "official_16bit_2b_bf16_t8": {"file_gb": 4.295, "threads": 8, "cold_load_s": 0.671, "peak_rss_gb": 5.017, "rtfx": 0.66},
+    "official_32bit_2b_fp32_t8": {"file_gb": 4.295, "threads": 8, "cold_load_s": 1.356, "peak_rss_gb": 13.555, "rtfx": 2.99},
+    "cuckoo_nano_t8": {"file_gb": 0.288, "threads": 8, "cold_load_s": 0.12, "peak_rss_gb": 0.491, "rtfx": 7.01},
+    "official_16bit_nano_bf16_t8": {"file_gb": 0.912, "threads": 8, "cold_load_s": 0.381, "peak_rss_gb": 1.576, "rtfx": 3.05},
+    "official_32bit_nano_fp32_t8": {"file_gb": 0.912, "threads": 8, "cold_load_s": 0.502, "peak_rss_gb": 3.514, "rtfx": 8.79},
+    "cuckoo_nano_t1": {"file_gb": 0.288, "threads": 1, "cold_load_s": 0.09, "peak_rss_gb": 0.485, "rtfx": 1.34},
+    "official_16bit_nano_bf16_t1": {"file_gb": 0.912, "threads": 1, "cold_load_s": 0.376, "peak_rss_gb": 1.575, "rtfx": 1.73}
   }
 }

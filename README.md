@@ -14,13 +14,17 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 ![Model Specifications: 16-bit BF16, Cuckoo Nano, and Cuckoo 2.15B](cards/card_cohere_cuckoo_01_specs_en.png)
 
-- **GPU and CPU Memory Footprint:** on NVIDIA Tesla T4, native CUDA C++17 reduces 2.15B peak VRAM 3.48x from 4.89 GB (PyTorch FP16) down to 1.41 GB. On Apple M1 Max, active GPU memory drops 3.05x for 2.15B (4.74 GB to 1.55 GB) and 2.15x for Nano (1.23 GB to 0.57 GB). On pure C++17 CPU (zero GPU, zero Python), the complete process fits in 1.24 GB RAM for 2.15B and 0.38 GB RAM for Nano.
+- **GPU and CPU Memory Footprint:** on NVIDIA Tesla T4, native CUDA C++17 reduces 2.15B peak VRAM 3.48x from 4.89 GB (official PyTorch FP16) down to 1.41 GB. On Apple M1 Max against official transformers 5.27 PyTorch MPS, active GPU memory drops 3.33x for 2.15B (5.17 GB to 1.55 GB) and 3.24x for Nano (1.85 GB to 0.57 GB). On pure C++17 CPU (zero GPU, zero Python), peak RAM drops 3.62x for 2.15B (5.02 GB to 1.39 GB) and 3.21x for Nano (1.58 GB to 0.49 GB).
 
 ![Runtime Memory on NVIDIA Tesla T4 and Apple M1 Max (EN)](cards/card_cohere_cuckoo_02_memory_en.png)
 
-- **Inference Speed and Cold Start:** on NVIDIA Tesla T4, native CUDA C++17 runs 3.33x faster than 16-bit PyTorch FP16 (49.7x vs. 14.9x real-time) with 39x faster startup (1.39 s vs. 54.3 s). On Apple M1 Max MLX, 2.15B reaches 42.7x real-time (22x faster cold start at 0.92 s) and Nano reaches 108.6x real-time (15x faster cold start at 0.15 s). On pure C++17 CPU, Nano exceeds real-time on a single core (1.31x real-time, 6.76x on 8 threads) and 2.15B runs at 1.75x real-time on 8 threads.
+- **Inference Speed and Cold Start:** on NVIDIA Tesla T4, native CUDA C++17 runs 3.33x faster than official 16-bit PyTorch FP16 (49.7x vs. 14.9x real-time) with 39x faster startup (1.39 s vs. 54.3 s). On Apple M1 Max GPU, Cuckoo MLX runs 2.05x faster than official PyTorch MPS FP16 for 2.15B (42.7x vs. 20.8x, or 4.57x faster than default BF16 at 9.4x) and 2.81x faster for Nano (108.6x vs. 38.6x, or 4.02x faster than default BF16 at 27.0x). On pure C++17 CPU (8 threads), Cuckoo runs 2.55x faster than official BF16 PyTorch for 2.15B (1.68x vs. 0.66x) and 2.30x faster for Nano (7.01x vs. 3.05x, and 1.34x on one single core).
 
 ![Inference Speed on NVIDIA Tesla T4 and Apple M1 Max (EN)](cards/card_cohere_cuckoo_03_speed_en.png)
+
+- **All Releases and Engines (GPU + Pure CPU):** every speed and peak memory comparison across NVIDIA CUDA C++, Apple MLX Metal, and pure CPU C++17 (8 threads and 1 core) against official Hugging Face transformers 5.27 PyTorch is summarized in one standalone card below.
+
+![Runtime Benchmarks Across All Releases and Engines: GPU and CPU (EN)](cards/card_cohere_cuckoo_06_runtime_specs_en.png)
 
 - **Full Open ASR Leaderboard v1.18.2 (9 Public Splits, 71,184 Clips, 162.1 Hours, 0% Cutoffs):** across all 7 public leaderboard splits, data-free Cuckoo 2.15B (1.15 GB) reaches 4.40% average WER vs. 4.39% for the 4.30 GB 16-bit original (+0.01 pp parity), beating 16-bit on VoxPopuli (1.31% vs. 1.34%), Earnings-22 (4.17% vs. 4.27%), and Monsoon (2.73% vs. 2.75%), and tying exactly on 100-hour SPGISpeech (1.98%). Data-free Cuckoo Nano (288 MB) achieves 5.07% average across the same 7 splits at 54 – 114x real-time on Apple Silicon.
 
