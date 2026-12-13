@@ -196,17 +196,19 @@
     "short_label": "Xeon x86",
     "audio_duration_s": 35.7,
     "official_baseline_engine": "Official transformers 5.x + PyTorch CPU (CUDA_VISIBLE_DEVICES='')",
-    "cuckoo_2b_t2": {"file_gb": 1.148, "threads": 2, "cold_load_s": 5.110, "peak_rss_gb": 1.356, "rtfx": 0.48},
+    "cuckoo_engine": "Cuckoo C++17 AVX2 Q4xQ8/Q8xQ8 integer SIMD (vpshufb + vpmaddubsw, L1 KB=32 4x4)",
+    "cuckoo_2b_t2": {"file_gb": 1.148, "threads": 2, "cold_load_s": 0.844, "peak_rss_gb": 1.355, "rtfx": 1.00},
     "official_16bit_2b_bf16_t2": {"file_gb": 4.295, "threads": 2, "cold_load_s": 3.086, "peak_rss_gb": 5.363, "rtfx": 0.43},
     "official_32bit_2b_fp32_t2": {"file_gb": 4.295, "threads": 2, "cold_load_s": 16.416, "peak_rss_gb": 10.722, "rtfx": 1.08},
-    "cuckoo_nano_t2": {"file_gb": 0.288, "threads": 2, "cold_load_s": 1.511, "peak_rss_gb": 0.465, "rtfx": 2.41},
+    "cuckoo_nano_t2": {"file_gb": 0.288, "threads": 2, "cold_load_s": 0.218, "peak_rss_gb": 0.463, "rtfx": 3.80},
     "official_16bit_nano_bf16_t2": {"file_gb": 0.912, "threads": 2, "cold_load_s": 1.151, "peak_rss_gb": 1.967, "rtfx": 1.90},
     "official_32bit_nano_fp32_t2": {"file_gb": 0.912, "threads": 2, "cold_load_s": 1.829, "peak_rss_gb": 3.811, "rtfx": 3.80},
-    "cuckoo_nano_t1": {"file_gb": 0.288, "threads": 1, "cold_load_s": 0.226, "peak_rss_gb": 0.465, "rtfx": 2.22},
+    "cuckoo_nano_t1": {"file_gb": 0.288, "threads": 1, "cold_load_s": 0.227, "peak_rss_gb": 0.463, "rtfx": 3.59},
     "official_16bit_nano_bf16_t1": {"file_gb": 0.912, "threads": 1, "cold_load_s": 0.911, "peak_rss_gb": 1.948, "rtfx": 1.91},
     "ram_reduction_2b_vs_bf16_x": 3.96,
-    "ram_reduction_nano_vs_bf16_x": 4.23,
-    "speedup_2b_vs_bf16_x": 1.12,
-    "speedup_nano_vs_bf16_x": 1.27
+    "ram_reduction_nano_vs_bf16_x": 4.25,
+    "speedup_2b_vs_bf16_x": 2.33,
+    "speedup_nano_vs_bf16_x": 2.00,
+    "speedup_nano_t1_vs_bf16_x": 1.88
   }
 }

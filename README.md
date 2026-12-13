@@ -20,7 +20,7 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 *Cohere Transcribe 2.0 Nano (456M) shrinks from 0.91 GB in 16-bit BF16 to 288 MB (3.16x smaller) using data-free ALS-5 scale fitting plus 8-bit protection on pointwise Conv2 and the 4-layer decoder.*
 
-- **Runtime Memory (2.15B and Nano across CPU, Apple GPU, and NVIDIA GPU):** on Intel Xeon AVX2 without GPU, standalone C++17 reduces peak RAM 3.96x for 2.15B (1.36 GB vs. 5.36 GB) and 4.23x for Nano (0.47 GB vs. 1.97 GB). On Apple M1 Max GPU, active memory drops 3.33x for 2.15B and 3.24x for Nano, while NVIDIA Tesla T4 VRAM drops 3.48x and 2.42x.
+- **Runtime Memory (2.15B and Nano across CPU, Apple GPU, and NVIDIA GPU):** on Intel Xeon AVX2 without GPU, standalone C++17 reduces peak RAM 3.96x for 2.15B (1.35 GB vs. 5.36 GB) and 4.25x for Nano (0.46 GB vs. 1.97 GB). On Apple M1 Max GPU, active memory drops 3.33x for 2.15B and 3.24x for Nano, while NVIDIA Tesla T4 VRAM drops 3.48x and 2.42x.
 
 ![Runtime Memory: Cohere Transcribe 2.0 & Nano (EN)](cards/card_cohere_cuckoo_02_memory_en.png)
 
@@ -28,7 +28,7 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 ![GPU Speed: Cohere Transcribe 2.0 & Nano (EN)](cards/card_cohere_cuckoo_03_speed_gpu_en.png)
 
-- **Pure CPU Speed (Intel Xeon 2.0 GHz AVX2, 1 Physical Core / 2 Threads):** without GPU or Python, standalone C++17 AVX2 outperforms official 16-bit BF16 on both 2.15B (0.48x vs. 0.43x) and Nano (2.41x vs. 1.90x; 2.22x vs. 1.91x on 1 thread).
+- **Pure CPU Speed (Intel Xeon 2.0 GHz AVX2, 1 Physical Core / 2 Threads):** without GPU or Python, standalone C++17 AVX2 accelerates 2.15B 2.33x to real-time parity (1.00x vs. 0.43x) and doubles Nano throughput 2.00x (3.80x vs. 1.90x; 3.59x vs. 1.91x on 1 thread).
 
 ![Pure CPU Speed on Intel Xeon AVX2 (EN)](cards/card_cohere_cuckoo_03b_speed_cpu_en.png)
 
