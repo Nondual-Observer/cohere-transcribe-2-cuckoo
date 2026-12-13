@@ -80,16 +80,24 @@ def main() -> int:
             checked_sums += 1
 
     man_p = ROOT / "verification" / "SHA256_MANIFEST.json"
-    if man_p.exists():
+    if not man_p.exists():
+        fails.append("Missing verification/SHA256_MANIFEST.json")
+    else:
         man = json.loads(man_p.read_text(encoding="utf-8"))
-        for rel, exp_h in sorted(man.get("files_sha256", {}).items()):
+        mfiles = man.get("files") or man.get("files_sha256") or {}
+        if not mfiles:
+            fails.append("Empty files dictionary in verification/SHA256_MANIFEST.json")
+        for rel, entry in sorted(mfiles.items()):
             fp = ROOT / rel
             if not fp.exists():
                 fails.append(f"Missing manifest file: {rel}")
                 continue
+            exp_h = entry["sha256"] if isinstance(entry, dict) else str(entry)
             got = sha256_file(fp)
             if got != exp_h:
                 fails.append(f"Manifest SHA256 mismatch for {rel}: {got} != {exp_h}")
+            if isinstance(entry, dict) and "size_bytes" in entry and fp.stat().st_size != int(entry["size_bytes"]):
+                fails.append(f"Manifest size mismatch for {rel}: {fp.stat().st_size} != {entry['size_bytes']}")
 
     lic_p = ROOT / "LICENSE"
     if not lic_p.exists():

@@ -368,14 +368,21 @@ def make_h64_np() -> np.ndarray:
 
 def _resample_1d_linear_sinc_np(pcm: np.ndarray, orig_sr: int, target_sr: int = SAMPLE_RATE) -> np.ndarray:
     """Zero-dependency polyphase/sinc resampler fallback when neither scipy nor ffmpeg is present."""
-    if orig_sr == target_sr or pcm.size == 0:
+    osr = int(orig_sr)
+    tsr = int(target_sr)
+    if osr < 1000 or osr > 768000:
+        raise ValueError(f"Unsupported sample rate {orig_sr} Hz (expected 1000..768000 Hz)")
+    if osr == tsr or pcm.size == 0:
         return pcm.astype(np.float32, copy=False)
+    est_out = float(pcm.shape[0]) * float(tsr) / float(osr)
+    if not math.isfinite(est_out) or est_out > float(1 << 29):
+        raise ValueError("Resampled audio length exceeds maximum supported duration")
     try:
         from scipy.signal import resample_poly
-        g = math.gcd(int(orig_sr), int(target_sr))
-        return resample_poly(pcm, target_sr // g, orig_sr // g).astype(np.float32)
+        g = math.gcd(osr, tsr)
+        return resample_poly(pcm, tsr // g, osr // g).astype(np.float32)
     except Exception:
-        n_out = max(1, int(round(pcm.shape[0] * float(target_sr) / float(orig_sr))))
+        n_out = max(1, int(round(est_out)))
         # Anti-alias low-pass in frequency domain when downsampling
         spec = np.fft.rfft(pcm.astype(np.float64))
         n_freq_out = n_out // 2 + 1
@@ -403,11 +410,13 @@ def _read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
             if fmt_tag == 0xFFFE and len(body) >= 26:
                 fmt_tag = struct.unpack_from("<H", body, 24)[0]
         elif cid == b"data":
-            pcm_bytes = body
-            break
+            if pcm_bytes is None:
+                pcm_bytes = body
         pos += 8 + csz + (csz & 1)
-    if pcm_bytes is None or channels <= 0 or sr <= 0:
+    if pcm_bytes is None:
         return None
+    if channels <= 0 or channels > 64 or sr < 1000 or sr > 768000:
+        raise ValueError(f"Unsupported WAV header: channels={channels}, sample_rate={sr} Hz (expected 1..64 ch, 1000..768000 Hz)")
     if fmt_tag == 1:  # PCM int
         if bits == 16:
             nb = (len(pcm_bytes) // 2) * 2
@@ -461,7 +470,7 @@ def load_audio_mono_16k_np(audio: str | Path | np.ndarray) -> np.ndarray:
     if shutil.which("ffmpeg") is None:
         raise RuntimeError(f"ffmpeg required to decode non-WAV audio {p}")
     proc = subprocess.run(
-        ["ffmpeg", "-nostdin", "-threads", "0", "-i", str(p), "-f", "s16le", "-ac", "1", "-acodec", "pcm_s16le", "-ar", str(SAMPLE_RATE), "-"],
+        ["ffmpeg", "-nostdin", "-threads", "0", "-i", str(p), "-t", "14400", "-f", "s16le", "-ac", "1", "-acodec", "pcm_s16le", "-ar", str(SAMPLE_RATE), "-"],
         capture_output=True,
         check=False,
     )
@@ -521,7 +530,7 @@ class CohereSentencePieceDecoder:
         self.tokens: dict[str, int] = {k: int(v) for k, v in payload["tokens"].items()}
         self.languages: dict[str, int] = {k: int(v) for k, v in payload["languages"].items()}
 
-    def build_prompt(self, language: str | None = "en", mode: str = "clean", pnc: bool = True) -> list[int]:
+    def build_prompt(self, language: str | None = "en", mode: str = "verbatim", pnc: bool = True) -> list[int]:
         if mode not in ("clean", "verbatim"):
             raise ValueError(f"Unsupported mode {mode!r}; use 'clean' or 'verbatim'")
         t = self.tokens
@@ -989,13 +998,15 @@ class CuckooCohereMLX:
         self,
         wav: np.ndarray,
         language: str | None = "en",
-        mode: str = "clean",
+        mode: str = "verbatim",
         pnc: bool = True,
         max_new_tokens: int = 512,
         dither: float = 0.0,
     ) -> dict[str, Any]:
         if int(max_new_tokens) < 1:
             raise ValueError(f"max_new_tokens must be >= 1, got {max_new_tokens}")
+        if wav.size == 0:
+            return {"text": "", "tokens": [], "enc_s": 0.0, "dec_s": 0.0, "total_s": 0.0, "audio_s": 0.0}
         with self._infer_lock:
             t0 = time.perf_counter()
             mel = self.extract_mel_np(wav, dither=dither)
@@ -1041,6 +1052,8 @@ class CuckooCohereMLX:
                 if loop_trim > 0:
                     del gen[-loop_trim:]
                     break
+                if len(gen) >= dyn_cap:
+                    break
                 logits = self._decode_step([nxt], pos, sk_cache, sv_cache, cks, cvs)
                 nxt = int(mx.argmax(logits).item())
                 pos += 1
@@ -1060,7 +1073,7 @@ class CuckooCohereMLX:
         self,
         audio: str | Path | np.ndarray,
         language: str | None = "en",
-        mode: str = "clean",
+        mode: str = "verbatim",
         pnc: bool = True,
         max_new_tokens: int = 512,
         dither: float = 0.0,
@@ -1097,7 +1110,7 @@ def main() -> None:
     ap.add_argument("--sph", required=True)
     ap.add_argument("--audio", required=True)
     ap.add_argument("--lang", default="en")
-    ap.add_argument("--mode", choices=["clean", "verbatim"], default="clean")
+    ap.add_argument("--mode", choices=["clean", "verbatim"], default="verbatim")
     ap.add_argument("--max-tokens", type=int, default=512)
     args = ap.parse_args()
 

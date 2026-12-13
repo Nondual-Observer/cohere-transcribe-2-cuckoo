@@ -70,8 +70,8 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out, 
         if (adv > sz - pos) break;
         pos += adv;
     }
-    if (!data_ptr || ch == 0 || ch > 64 || sr == 0 || sr > 768000 || (fmt != 1 && fmt != 3)) {
-        err = "Unsupported WAV format (expected PCM8/16/24/32 or IEEE float32/64)";
+    if (!data_ptr || ch == 0 || ch > 64 || sr < 1000 || sr > 768000 || (fmt != 1 && fmt != 3)) {
+        err = "Unsupported WAV format (expected PCM8/16/24/32 or IEEE float32/64, 1..768 kHz)";
         return false;
     }
     size_t bps = bits / 8;
@@ -95,9 +95,9 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out, 
                 int16_t v = int16_t(rd_u16(s));
                 acc += double(v) / 32768.0;
             } else if (fmt == 1 && bits == 24) {
-                int32_t v = (int32_t(s[0]) | (int32_t(s[1]) << 8) | (int32_t(s[2]) << 16));
-                if (v & 0x800000) v |= ~0xFFFFFF;
-                acc += double(v) / 8388608.0;
+                uint32_t u = uint32_t(s[0]) | (uint32_t(s[1]) << 8) | (uint32_t(s[2]) << 16);
+                if (u & 0x800000u) u |= 0xFF000000u;
+                acc += double(int32_t(u)) / 8388608.0;
             } else if (fmt == 1 && bits == 32) {
                 int32_t v = int32_t(rd_u32(s));
                 acc += double(v) / 2147483648.0;
@@ -115,7 +115,12 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out, 
         out = std::move(mono);
         return true;
     }
-    size_t out_n = std::max<size_t>(1, size_t(std::llround(double(frames) * 16000.0 / double(sr))));
+    double est_n = double(frames) * 16000.0 / double(sr);
+    if (!(est_n >= 0.0) || est_n > double(1ULL << 29)) {
+        err = "Resampled WAV length out of bounds";
+        return false;
+    }
+    size_t out_n = std::max<size_t>(1, size_t(std::llround(est_n)));
     out.resize(out_n);
     const double ratio = double(sr) / 16000.0;
     const double cutoff = std::min(1.0, 16000.0 / double(sr));
@@ -147,7 +152,7 @@ static bool write_file(const std::string &path, const std::string &data, std::st
 }
 
 int main(int argc, char **argv) {
-    std::string sph_path, wav_path, lang = "auto", mode = "clean";
+    std::string sph_path, wav_path, lang = "auto", mode = "verbatim";
     std::string out_path, json_path;
     int device_id = 0;
     int max_tokens = 512;
@@ -167,7 +172,15 @@ int main(int argc, char **argv) {
         else if ((a == "-d" || a == "--device") && need()) {
             std::string dv = argv[++i];
             if (dv.rfind("cuda:", 0) == 0) dv = dv.substr(5);
-            if (dv != "cuda" && dv != "auto") device_id = std::atoi(dv.c_str());
+            if (dv != "cuda" && dv != "auto") {
+                char *ep = nullptr;
+                long v = std::strtol(dv.c_str(), &ep, 10);
+                if (!*dv.c_str() || ep == dv.c_str() || *ep != '\0' || v < 0 || v > 63) {
+                    std::fprintf(stderr, "[ERROR] Invalid --device (expected 0..63)\n");
+                    return 1;
+                }
+                device_id = int(v);
+            }
         } else if (a == "--max-tokens" && need()) {
             char *ep = nullptr;
             long v = std::strtol(argv[++i], &ep, 10);
@@ -266,8 +279,16 @@ int main(int argc, char **argv) {
                             else if (hc >= 'A' && hc <= 'F') cp |= unsigned(10 + hc - 'A');
                             else { ok_hex = false; break; }
                         }
-                        if (ok_hex && cp < 0x80u) {
-                            text.push_back(char(cp));
+                        if (ok_hex) {
+                            if (cp <= 0x7Fu) text.push_back(char(cp));
+                            else if (cp <= 0x7FFu) {
+                                text.push_back(char(0xC0u | (cp >> 6)));
+                                text.push_back(char(0x80u | (cp & 0x3Fu)));
+                            } else {
+                                text.push_back(char(0xE0u | (cp >> 12)));
+                                text.push_back(char(0x80u | ((cp >> 6) & 0x3Fu)));
+                                text.push_back(char(0x80u | (cp & 0x3Fu)));
+                            }
                             p += 4;
                         } else {
                             text.push_back(c);

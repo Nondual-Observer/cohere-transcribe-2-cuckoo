@@ -534,7 +534,7 @@ static int extract_mel_cohere_f16(
             const float *fb = mel_fb + size_t(m) * 257;
             float acc = 0.0f;
             for (int k = 0; k < 257; ++k) acc += fb[k] * pwr[k];
-            mrow[m] = std::log(acc + kLogZeroGuard);
+            mrow[m] = std::log(std::max(acc, 0.0f) + kLogZeroGuard);
         }
     }
 
@@ -1663,7 +1663,7 @@ public:
         enc_ff_scale = float(a_dbl("enc_ff_scale", 0.5));
         enc_theta = float(a_dbl("enc_rope_theta", 10000.0));
         dec_theta = float(a_dbl("dec_rope_theta", 10000.0));
-        if (n_enc < 1 || n_enc > 256 || n_dec < 1 || n_dec > 128 || vocab_size < 1 ||
+        if (n_enc < 1 || n_enc > 256 || n_dec < 1 || n_dec > 128 || vocab_size < 1 || vocab_size > (1 << 20) ||
             enc_inter <= 0 || (enc_inter & 63) != 0 || dec_inter <= 0 || (dec_inter & 63) != 0 ||
             dec_inter > 24576 ||
             (enc_hd != 160 && enc_hd != 96) || enc_heads != 8 || enc_h != enc_heads * enc_hd ||
@@ -1771,15 +1771,25 @@ public:
             if (int(vocab.pieces.size()) > vocab_size) { err = "Vocab exceeds vocab_size"; return false; }
         }
 
-        // 2-pass weights arena layout
+        // 2-pass weights arena layout with strict tensor existence, shape, and byte-bound checks
         enc.resize(size_t(n_enc));
         dec.resize(size_t(n_dec));
         const int pre_ids[5] = {0, 2, 3, 5, 6};
+        const size_t pre_min_w[5] = {256ULL * 9ULL, 256ULL * 9ULL, 256ULL * 256ULL, 256ULL * 9ULL, 256ULL * 256ULL};
 
-        auto layout_q = [&](const std::string &wn, const std::string &bn, GpuLinearQ &g) -> bool {
+        auto check_raw = [&](const std::string &nm, size_t need_bytes) -> bool {
+            SphRawMeta tmp_m;
+            return find_raw(nm, need_bytes, tmp_m);
+        };
+        auto layout_q = [&](const std::string &wn, const std::string &bn, int exp_r, int exp_c, GpuLinearQ &g) -> bool {
             auto it = qmeta.find(wn);
             if (it == qmeta.end()) { err = "Missing quant tensor: " + wn; return false; }
             const auto &m = it->second;
+            if ((exp_r > 0 && m.R != exp_r) || (exp_c > 0 && m.C != exp_c)) {
+                err = "Shape mismatch for quant tensor: " + wn;
+                return false;
+            }
+            if (!bn.empty() && !check_raw(bn, size_t(m.R) * sizeof(float))) return false;
             g.is_i8 = m.is_i8; g.R = m.R; g.C = m.C;
             g.w = weights_arena.reserve_bytes(m.len_w);
             g.sc = weights_arena.reserve<half>(m.len_sc / 2);
@@ -1789,48 +1799,65 @@ public:
         auto layout_weights = [&]() -> bool {
             for (int i = 0; i < 5; ++i) {
                 std::string k = "enc.pre.conv." + std::to_string(pre_ids[i]);
-                d_pre_w[i] = weights_arena.reserve<half>(rmeta.at(k + ".w").len / 2);
-                d_pre_b[i] = weights_arena.reserve<float>(rmeta.at(k + ".b").len / 4);
+                if (!check_raw(k + ".w", pre_min_w[i] * sizeof(half)) ||
+                    !check_raw(k + ".b", 256ULL * sizeof(float))) return false;
+                d_pre_w[i] = weights_arena.reserve<half>(pre_min_w[i]);
+                d_pre_b[i] = weights_arena.reserve<float>(256ULL);
             }
-            if (!layout_q("enc.pre.out.w", "enc.pre.out.b", pre_out)) return false;
+            if (!layout_q("enc.pre.out.w", "enc.pre.out.b", enc_h, 4096, pre_out)) return false;
             for (int li = 0; li < n_enc; ++li) {
                 std::string p = "enc." + std::to_string(li) + ".";
                 auto &L = enc[size_t(li)];
+                if (!check_raw(p + "norm_ff1", size_t(enc_h) * sizeof(float)) ||
+                    !check_raw(p + "norm_attn", size_t(enc_h) * sizeof(float)) ||
+                    !check_raw(p + "norm_conv", size_t(enc_h) * sizeof(float)) ||
+                    !check_raw(p + "norm_ff2", size_t(enc_h) * sizeof(float)) ||
+                    !check_raw(p + "q_norm", size_t(enc_hd) * sizeof(float)) ||
+                    !check_raw(p + "k_norm", size_t(enc_hd) * sizeof(float)) ||
+                    !check_raw(p + "conv.dw.w", size_t(enc_h) * 9ULL * sizeof(half)) ||
+                    !check_raw(p + "conv.dw.b", size_t(enc_h) * sizeof(float))) return false;
                 L.norm_ff1 = weights_arena.reserve<float>(size_t(enc_h));
                 L.norm_attn = weights_arena.reserve<float>(size_t(enc_h));
                 L.norm_conv = weights_arena.reserve<float>(size_t(enc_h));
                 L.norm_ff2 = weights_arena.reserve<float>(size_t(enc_h));
                 L.q_norm = weights_arena.reserve<float>(size_t(enc_hd));
                 L.k_norm = weights_arena.reserve<float>(size_t(enc_hd));
-                if (!layout_q(p + "ff1.gate_proj.w", p + "ff1.gate_proj.b", L.ff1_gate)) return false;
-                if (!layout_q(p + "ff1.up_proj.w", p + "ff1.up_proj.b", L.ff1_up)) return false;
-                if (!layout_q(p + "ff1.down_proj.w", p + "ff1.down_proj.b", L.ff1_down)) return false;
-                if (!layout_q(p + "attn.q.w", "", L.attn_q)) return false;
-                if (!layout_q(p + "attn.k.w", "", L.attn_k)) return false;
-                if (!layout_q(p + "attn.v.w", "", L.attn_v)) return false;
-                if (!layout_q(p + "attn.o.w", p + "attn.o.b", L.attn_o)) return false;
-                if (!layout_q(p + "conv.pw1.w", p + "conv.pw1.b", L.conv_pw1)) return false;
+                if (!layout_q(p + "ff1.gate_proj.w", p + "ff1.gate_proj.b", enc_inter, enc_h, L.ff1_gate)) return false;
+                if (!layout_q(p + "ff1.up_proj.w", p + "ff1.up_proj.b", enc_inter, enc_h, L.ff1_up)) return false;
+                if (!layout_q(p + "ff1.down_proj.w", p + "ff1.down_proj.b", enc_h, enc_inter, L.ff1_down)) return false;
+                if (!layout_q(p + "attn.q.w", "", enc_h, enc_h, L.attn_q)) return false;
+                if (!layout_q(p + "attn.k.w", "", enc_h, enc_h, L.attn_k)) return false;
+                if (!layout_q(p + "attn.v.w", "", enc_h, enc_h, L.attn_v)) return false;
+                if (!layout_q(p + "attn.o.w", p + "attn.o.b", enc_h, enc_h, L.attn_o)) return false;
+                if (!layout_q(p + "conv.pw1.w", p + "conv.pw1.b", 2 * enc_h, enc_h, L.conv_pw1)) return false;
                 L.conv_dw_w = weights_arena.reserve<half>(size_t(enc_h) * 9);
                 L.conv_dw_b = weights_arena.reserve<float>(size_t(enc_h));
-                if (!layout_q(p + "conv.pw2.w", p + "conv.pw2.b", L.conv_pw2)) return false;
-                if (!layout_q(p + "ff2.gate_proj.w", p + "ff2.gate_proj.b", L.ff2_gate)) return false;
-                if (!layout_q(p + "ff2.up_proj.w", p + "ff2.up_proj.b", L.ff2_up)) return false;
-                if (!layout_q(p + "ff2.down_proj.w", p + "ff2.down_proj.b", L.ff2_down)) return false;
+                if (!layout_q(p + "conv.pw2.w", p + "conv.pw2.b", enc_h, enc_h, L.conv_pw2)) return false;
+                if (!layout_q(p + "ff2.gate_proj.w", p + "ff2.gate_proj.b", enc_inter, enc_h, L.ff2_gate)) return false;
+                if (!layout_q(p + "ff2.up_proj.w", p + "ff2.up_proj.b", enc_inter, enc_h, L.ff2_up)) return false;
+                if (!layout_q(p + "ff2.down_proj.w", p + "ff2.down_proj.b", enc_h, enc_inter, L.ff2_down)) return false;
             }
+            if (!check_raw("enc.final_norm", size_t(enc_h) * sizeof(float))) return false;
             d_enc_final_norm = weights_arena.reserve<float>(size_t(enc_h));
-            if (!layout_q("dec.encoder_bridge.w", "", enc_bridge)) return false;
+            if (!layout_q("dec.encoder_bridge.w", "", dec_h, enc_h, enc_bridge)) return false;
             if (qmeta.count("dec.embed_tokens")) {
                 embed_is_fp16 = false;
-                if (!layout_q("dec.embed_tokens", "", embed_tokens)) return false;
+                if (!layout_q("dec.embed_tokens", "", vocab_size, dec_h, embed_tokens)) return false;
             } else {
-                SphRawMeta em;
-                if (!find_raw("dec.embed_tokens", size_t(vocab_size) * size_t(dec_h) * sizeof(half), em)) return false;
+                if (!check_raw("dec.embed_tokens", size_t(vocab_size) * size_t(dec_h) * sizeof(half))) return false;
                 embed_is_fp16 = true;
                 d_embed_fp16 = weights_arena.reserve<half>(size_t(vocab_size) * size_t(dec_h));
             }
             for (int li = 0; li < n_dec; ++li) {
                 std::string p = "dec." + std::to_string(li) + ".";
                 auto &L = dec[size_t(li)];
+                if (!check_raw(p + "self_norm", size_t(dec_h) * sizeof(float)) ||
+                    !check_raw(p + "cross_norm", size_t(dec_h) * sizeof(float)) ||
+                    !check_raw(p + "ffn_norm", size_t(dec_h) * sizeof(float)) ||
+                    !check_raw(p + "sa.q_norm", size_t(dec_hd) * sizeof(float)) ||
+                    !check_raw(p + "sa.k_norm", size_t(dec_hd) * sizeof(float)) ||
+                    !check_raw(p + "ca.q_norm", size_t(dec_hd) * sizeof(float)) ||
+                    !check_raw(p + "ca.k_norm", size_t(dec_hd) * sizeof(float))) return false;
                 L.self_norm = weights_arena.reserve<float>(size_t(dec_h));
                 L.cross_norm = weights_arena.reserve<float>(size_t(dec_h));
                 L.ffn_norm = weights_arena.reserve<float>(size_t(dec_h));
@@ -1838,18 +1865,19 @@ public:
                 L.sa_k_norm = weights_arena.reserve<float>(size_t(dec_hd));
                 L.ca_q_norm = weights_arena.reserve<float>(size_t(dec_hd));
                 L.ca_k_norm = weights_arena.reserve<float>(size_t(dec_hd));
-                if (!layout_q(p + "sa.q.w", "", L.sa_q)) return false;
-                if (!layout_q(p + "sa.k.w", "", L.sa_k)) return false;
-                if (!layout_q(p + "sa.v.w", "", L.sa_v)) return false;
-                if (!layout_q(p + "sa.o.w", "", L.sa_o)) return false;
-                if (!layout_q(p + "ca.q.w", "", L.ca_q)) return false;
-                if (!layout_q(p + "ca.k.w", "", L.ca_k)) return false;
-                if (!layout_q(p + "ca.v.w", "", L.ca_v)) return false;
-                if (!layout_q(p + "ca.o.w", "", L.ca_o)) return false;
-                if (!layout_q(p + "ffn.gate_proj.w", "", L.ffn_gate)) return false;
-                if (!layout_q(p + "ffn.up_proj.w", "", L.ffn_up)) return false;
-                if (!layout_q(p + "ffn.down_proj.w", "", L.ffn_down)) return false;
+                if (!layout_q(p + "sa.q.w", "", dec_h, dec_h, L.sa_q)) return false;
+                if (!layout_q(p + "sa.k.w", "", dec_kv_heads * dec_hd, dec_h, L.sa_k)) return false;
+                if (!layout_q(p + "sa.v.w", "", dec_kv_heads * dec_hd, dec_h, L.sa_v)) return false;
+                if (!layout_q(p + "sa.o.w", "", dec_h, dec_h, L.sa_o)) return false;
+                if (!layout_q(p + "ca.q.w", "", dec_h, dec_h, L.ca_q)) return false;
+                if (!layout_q(p + "ca.k.w", "", dec_h, dec_h, L.ca_k)) return false;
+                if (!layout_q(p + "ca.v.w", "", dec_h, dec_h, L.ca_v)) return false;
+                if (!layout_q(p + "ca.o.w", "", dec_h, dec_h, L.ca_o)) return false;
+                if (!layout_q(p + "ffn.gate_proj.w", "", dec_inter, dec_h, L.ffn_gate)) return false;
+                if (!layout_q(p + "ffn.up_proj.w", "", dec_inter, dec_h, L.ffn_up)) return false;
+                if (!layout_q(p + "ffn.down_proj.w", "", dec_h, dec_inter, L.ffn_down)) return false;
             }
+            if (!check_raw("dec.final_norm", size_t(dec_h) * sizeof(float))) return false;
             d_dec_final_norm = weights_arena.reserve<float>(size_t(dec_h));
             return true;
         };
@@ -1861,13 +1889,18 @@ public:
         if (!layout_weights()) return false;
         weights_bytes = weights_arena.capacity;
 
-        // Stream all tensors to GPU via a small host staging buffer (<= 20 MiB)
+        // Stream all tensors to GPU via a small host staging buffer (strictly bounded by reserved byte size!)
         std::vector<uint8_t> stage;
-        auto upload_raw = [&](const std::string &nm, void *dst) -> bool {
-            const auto &m = rmeta.at(nm);
-            if (stage.size() < m.len) stage.resize(m.len);
-            if (!read_file_bytes(m.off, m.len, stage.data())) { err = "Read failed: " + nm; return false; }
-            CHECK_CUDA(cudaMemcpyAsync(dst, stage.data(), m.len, cudaMemcpyHostToDevice, stream), err);
+        auto upload_raw = [&](const std::string &nm, void *dst, size_t copy_bytes) -> bool {
+            auto it = rmeta.find(nm);
+            if (it == rmeta.end() || it->second.len < copy_bytes) {
+                err = "Missing or truncated raw tensor on upload: " + nm;
+                return false;
+            }
+            const auto &m = it->second;
+            if (stage.size() < copy_bytes) stage.resize(copy_bytes);
+            if (!read_file_bytes(m.off, copy_bytes, stage.data())) { err = "Read failed: " + nm; return false; }
+            CHECK_CUDA(cudaMemcpyAsync(dst, stage.data(), copy_bytes, cudaMemcpyHostToDevice, stream), err);
             CHECK_CUDA(cudaStreamSynchronize(stream), err);
             return true;
         };
@@ -1886,48 +1919,56 @@ public:
             CHECK_CUDA(cudaMemcpyAsync(g.sc, stage.data(), m.len_sc, cudaMemcpyHostToDevice, stream), err);
             CHECK_CUDA(cudaStreamSynchronize(stream), err);
             if (!bn.empty() && g.bias) {
-                if (!upload_raw(bn, g.bias)) return false;
+                if (!upload_raw(bn, g.bias, size_t(m.R) * sizeof(float))) return false;
             }
             return true;
         };
 
         for (int i = 0; i < 5; ++i) {
             std::string k = "enc.pre.conv." + std::to_string(pre_ids[i]);
-            if (!upload_raw(k + ".w", d_pre_w[i]) || !upload_raw(k + ".b", d_pre_b[i])) return false;
+            if (!upload_raw(k + ".w", d_pre_w[i], pre_min_w[i] * sizeof(half)) ||
+                !upload_raw(k + ".b", d_pre_b[i], 256ULL * sizeof(float))) return false;
         }
         if (!upload_q("enc.pre.out.w", "enc.pre.out.b", pre_out)) return false;
         for (int li = 0; li < n_enc; ++li) {
             std::string p = "enc." + std::to_string(li) + ".";
             auto &L = enc[size_t(li)];
-            if (!upload_raw(p + "norm_ff1", L.norm_ff1) || !upload_raw(p + "norm_attn", L.norm_attn) ||
-                !upload_raw(p + "norm_conv", L.norm_conv) || !upload_raw(p + "norm_ff2", L.norm_ff2) ||
-                !upload_raw(p + "q_norm", L.q_norm) || !upload_raw(p + "k_norm", L.k_norm)) return false;
+            if (!upload_raw(p + "norm_ff1", L.norm_ff1, size_t(enc_h) * sizeof(float)) ||
+                !upload_raw(p + "norm_attn", L.norm_attn, size_t(enc_h) * sizeof(float)) ||
+                !upload_raw(p + "norm_conv", L.norm_conv, size_t(enc_h) * sizeof(float)) ||
+                !upload_raw(p + "norm_ff2", L.norm_ff2, size_t(enc_h) * sizeof(float)) ||
+                !upload_raw(p + "q_norm", L.q_norm, size_t(enc_hd) * sizeof(float)) ||
+                !upload_raw(p + "k_norm", L.k_norm, size_t(enc_hd) * sizeof(float))) return false;
             if (!upload_q(p + "ff1.gate_proj.w", p + "ff1.gate_proj.b", L.ff1_gate) ||
                 !upload_q(p + "ff1.up_proj.w", p + "ff1.up_proj.b", L.ff1_up) ||
                 !upload_q(p + "ff1.down_proj.w", p + "ff1.down_proj.b", L.ff1_down) ||
                 !upload_q(p + "attn.q.w", "", L.attn_q) || !upload_q(p + "attn.k.w", "", L.attn_k) ||
                 !upload_q(p + "attn.v.w", "", L.attn_v) || !upload_q(p + "attn.o.w", p + "attn.o.b", L.attn_o) ||
                 !upload_q(p + "conv.pw1.w", p + "conv.pw1.b", L.conv_pw1) ||
-                !upload_raw(p + "conv.dw.w", L.conv_dw_w) || !upload_raw(p + "conv.dw.b", L.conv_dw_b) ||
+                !upload_raw(p + "conv.dw.w", L.conv_dw_w, size_t(enc_h) * 9ULL * sizeof(half)) ||
+                !upload_raw(p + "conv.dw.b", L.conv_dw_b, size_t(enc_h) * sizeof(float)) ||
                 !upload_q(p + "conv.pw2.w", p + "conv.pw2.b", L.conv_pw2) ||
                 !upload_q(p + "ff2.gate_proj.w", p + "ff2.gate_proj.b", L.ff2_gate) ||
                 !upload_q(p + "ff2.up_proj.w", p + "ff2.up_proj.b", L.ff2_up) ||
                 !upload_q(p + "ff2.down_proj.w", p + "ff2.down_proj.b", L.ff2_down)) return false;
         }
-        if (!upload_raw("enc.final_norm", d_enc_final_norm)) return false;
+        if (!upload_raw("enc.final_norm", d_enc_final_norm, size_t(enc_h) * sizeof(float))) return false;
         if (!upload_q("dec.encoder_bridge.w", "", enc_bridge)) return false;
         if (embed_is_fp16) {
-            if (!upload_raw("dec.embed_tokens", d_embed_fp16)) return false;
+            if (!upload_raw("dec.embed_tokens", d_embed_fp16, size_t(vocab_size) * size_t(dec_h) * sizeof(half))) return false;
         } else {
             if (!upload_q("dec.embed_tokens", "", embed_tokens)) return false;
         }
         for (int li = 0; li < n_dec; ++li) {
             std::string p = "dec." + std::to_string(li) + ".";
             auto &L = dec[size_t(li)];
-            if (!upload_raw(p + "self_norm", L.self_norm) || !upload_raw(p + "cross_norm", L.cross_norm) ||
-                !upload_raw(p + "ffn_norm", L.ffn_norm) || !upload_raw(p + "sa.q_norm", L.sa_q_norm) ||
-                !upload_raw(p + "sa.k_norm", L.sa_k_norm) || !upload_raw(p + "ca.q_norm", L.ca_q_norm) ||
-                !upload_raw(p + "ca.k_norm", L.ca_k_norm)) return false;
+            if (!upload_raw(p + "self_norm", L.self_norm, size_t(dec_h) * sizeof(float)) ||
+                !upload_raw(p + "cross_norm", L.cross_norm, size_t(dec_h) * sizeof(float)) ||
+                !upload_raw(p + "ffn_norm", L.ffn_norm, size_t(dec_h) * sizeof(float)) ||
+                !upload_raw(p + "sa.q_norm", L.sa_q_norm, size_t(dec_hd) * sizeof(float)) ||
+                !upload_raw(p + "sa.k_norm", L.sa_k_norm, size_t(dec_hd) * sizeof(float)) ||
+                !upload_raw(p + "ca.q_norm", L.ca_q_norm, size_t(dec_hd) * sizeof(float)) ||
+                !upload_raw(p + "ca.k_norm", L.ca_k_norm, size_t(dec_hd) * sizeof(float))) return false;
             if (!upload_q(p + "sa.q.w", "", L.sa_q) || !upload_q(p + "sa.k.w", "", L.sa_k) ||
                 !upload_q(p + "sa.v.w", "", L.sa_v) || !upload_q(p + "sa.o.w", "", L.sa_o) ||
                 !upload_q(p + "ca.q.w", "", L.ca_q) || !upload_q(p + "ca.k.w", "", L.ca_k) ||
@@ -1935,7 +1976,7 @@ public:
                 !upload_q(p + "ffn.gate_proj.w", "", L.ffn_gate) || !upload_q(p + "ffn.up_proj.w", "", L.ffn_up) ||
                 !upload_q(p + "ffn.down_proj.w", "", L.ffn_down)) return false;
         }
-        if (!upload_raw("dec.final_norm", d_dec_final_norm)) return false;
+        if (!upload_raw("dec.final_norm", d_dec_final_norm, size_t(dec_h) * sizeof(float))) return false;
 
         // Allocate single runtime scratch arena (~120 MiB)
         const size_t max_w_elems = std::max({
@@ -2007,6 +2048,13 @@ public:
         double &dec_s,
         std::string &err
     ) {
+        if (n_samples == 0 || !pcm) {
+            out_text.clear();
+            out_n_tokens = 0;
+            enc_s = 0.0;
+            dec_s = 0.0;
+            return true;
+        }
         auto t0 = std::chrono::steady_clock::now();
         std::vector<half> h_mel;
         int T = extract_mel_cohere_f16(pcm, n_samples, h_win512.data(), h_mel_fb.data(), h_mel);
@@ -2223,6 +2271,7 @@ public:
                 gen.resize(size_t(gl - loop_trim));
                 break;
             }
+            if (int(gen.size()) >= cap) break;
             if (!step_m1(nxt, pos, true, nxt)) return false;
             ++pos;
         }
@@ -2408,7 +2457,7 @@ int cuckoo_cohere_cuda_transcribe_pcm_json(
         if (!eng->transcribe_pcm_json(
                 pcm_safe, n_samples,
                 lang ? std::string(lang) : std::string("en"),
-                mode ? std::string(mode) : std::string("clean"),
+                mode ? std::string(mode) : std::string("verbatim"),
                 pnc != 0, max_tokens > 0 ? max_tokens : 512,
                 js, err)) {
             set_err(err_buf, err_sz, err);

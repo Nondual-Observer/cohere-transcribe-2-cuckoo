@@ -2973,7 +2973,7 @@ static int run_self_test() {
 } // namespace cuckoo_cpu
 
 int main(int argc, char **argv) {
-    std::string sph, wav, lang = "en", mode = "clean", out_path, json_path;
+    std::string sph, wav, lang = "en", mode = "verbatim", out_path, json_path;
     int threads = int(std::max(1u, std::min(8u, std::thread::hardware_concurrency())));
     int max_tokens = 512;
     bool pnc = true;

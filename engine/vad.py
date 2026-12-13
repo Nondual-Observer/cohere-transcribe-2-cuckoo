@@ -31,15 +31,22 @@ _SILERO_CACHE: dict[str, Any] = {}
 
 def resample_1d_16k_np(pcm: np.ndarray, orig_sr: int, target_sr: int = SR) -> np.ndarray:
     """Anti-aliased resampler to 16 kHz (polyphase FIR if scipy is available, else exact FFT low-pass)."""
-    if int(orig_sr) == int(target_sr) or pcm.size == 0:
+    osr = int(orig_sr)
+    tsr = int(target_sr)
+    if osr < 1000 or osr > 768000:
+        raise ValueError(f"Unsupported sample rate {orig_sr} Hz (expected 1000..768000 Hz)")
+    if osr == tsr or pcm.size == 0:
         return np.ascontiguousarray(pcm, dtype=np.float32)
+    est_out = float(pcm.shape[0]) * float(tsr) / float(osr)
+    if not math.isfinite(est_out) or est_out > float(1 << 29):
+        raise ValueError("Resampled audio length exceeds maximum supported duration")
     try:
         from scipy.signal import resample_poly
 
-        g = math.gcd(int(orig_sr), int(target_sr))
-        return np.ascontiguousarray(resample_poly(pcm, target_sr // g, int(orig_sr) // g), dtype=np.float32)
+        g = math.gcd(osr, tsr)
+        return np.ascontiguousarray(resample_poly(pcm, tsr // g, osr // g), dtype=np.float32)
     except Exception:
-        n_out = max(1, int(round(pcm.shape[0] * float(target_sr) / float(orig_sr))))
+        n_out = max(1, int(round(est_out)))
         spec = np.fft.rfft(pcm.astype(np.float64))
         spec_out = np.zeros(n_out // 2 + 1, dtype=np.complex128)
         k_copy = min(spec.shape[0], spec_out.shape[0])
@@ -65,11 +72,13 @@ def read_riff_wav_any_np(path: Path) -> tuple[np.ndarray, int] | None:
             if fmt_tag == 0xFFFE and len(body) >= 26:
                 fmt_tag = struct.unpack_from("<H", body, 24)[0]
         elif cid == b"data":
-            pcm_bytes = body
-            break
+            if pcm_bytes is None:
+                pcm_bytes = body
         pos += 8 + csz + (csz & 1)
-    if pcm_bytes is None or channels <= 0 or sr <= 0:
+    if pcm_bytes is None:
         return None
+    if channels <= 0 or channels > 64 or sr < 1000 or sr > 768000:
+        raise ValueError(f"Unsupported WAV header: channels={channels}, sample_rate={sr} Hz (expected 1..64 ch, 1000..768000 Hz)")
     if fmt_tag == 1:
         if bits == 16:
             nb = (len(pcm_bytes) // 2) * 2
@@ -136,6 +145,8 @@ def decode_audio_16k(audio_input: str | Path | np.ndarray) -> np.ndarray:
                 data = data.mean(axis=-1, dtype=np.float32)
             out = resample_1d_16k_np(data, int(sr), SR)
             return np.ascontiguousarray(np.nan_to_num(out, nan=0.0, posinf=0.0, neginf=0.0), dtype=np.float32)
+        except ValueError:
+            raise
         except Exception:
             pass
 
@@ -143,7 +154,7 @@ def decode_audio_16k(audio_input: str | Path | np.ndarray) -> np.ndarray:
     if ffmpeg:
         cmd = [
             ffmpeg, "-nostdin", "-threads", "0", "-i", str(p),
-            "-f", "s16le", "-ac", "1", "-acodec", "pcm_s16le", "-ar", str(SR), "-",
+            "-t", "14400", "-f", "s16le", "-ac", "1", "-acodec", "pcm_s16le", "-ar", str(SR), "-",
         ]
         proc = subprocess.run(cmd, capture_output=True, check=False)
         if proc.returncode != 0:
@@ -360,7 +371,7 @@ def transcribe_with_vad(
     *,
     vad_mode: str = "off",
     language: str | None = "auto",
-    mode: str = "clean",
+    mode: str = "verbatim",
     pnc: bool = True,
     max_new_tokens: int = 512,
 ) -> dict[str, Any]:

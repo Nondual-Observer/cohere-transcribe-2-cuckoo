@@ -760,6 +760,27 @@ class TestProductionHardening(unittest.TestCase):
             self.assertIn("2\n00:00:02,000 --> 00:00:03,000\nsecond", srt)
             self.assertNotIn("\n3\n", srt)
 
+            # 4) RIFF WAV with `data` chunk BEFORE `fmt ` chunk + >1.0 float32 peak preservation
+            sig_peak = np.array([1.35, -1.35, 0.25, -0.25] * 200, dtype=np.float32)
+            payload_f32 = sig_peak.astype("<f4").tobytes()
+            fmt_b = b"fmt " + struct.pack("<IHHIIHH", 16, 3, 1, 16000, 64000, 4, 32)
+            dat_b = b"data" + struct.pack("<I", len(payload_f32)) + payload_f32
+            riff_data_first = b"RIFF" + struct.pack("<I", 4 + len(dat_b) + len(fmt_b)) + b"WAVE" + dat_b + fmt_b
+            df_p = td / "data_first_f32.wav"
+            df_p.write_bytes(riff_data_first)
+            dec_df = decode_audio_16k(df_p)
+            self.assertEqual(dec_df.shape, (800,))
+            self.assertAlmostEqual(float(dec_df[0]), 1.35, places=5)
+
+            # 5) Malicious 1 Hz WAV in Python resample_1d_16k_np & decode_audio_16k (even with ffmpeg/soundfile installed) must raise ValueError cleanly (no OOM)
+            from engine.vad import resample_1d_16k_np
+            with self.assertRaises(ValueError):
+                resample_1d_16k_np(np.zeros(1024, dtype=np.float32), orig_sr=1)
+            wav1_p = td / "malicious_1hz.wav"
+            wav1_p.write_bytes(_make_custom_riff_wav(np.zeros(32, dtype=np.float32), sr=1, channels=1, fmt_tag=1, bits=16))
+            with self.assertRaises(ValueError):
+                decode_audio_16k(wav1_p)
+
     def test_malformed_sph_cli_bounds_and_fp16_embed_roundtrip(self) -> None:
         if not shutil.which("cmake"):
             return

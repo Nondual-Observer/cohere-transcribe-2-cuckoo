@@ -83,7 +83,7 @@ class CohereHTTPServer(ThreadingHTTPServer):
         *,
         model: Any,
         backend_name: str = "auto",
-        default_mode: str = "clean",
+        default_mode: str = "verbatim",
         default_vad: str = "off",
         api_key: str | None = None,
         max_upload_bytes: int = 100 * 1024 * 1024,
@@ -298,7 +298,7 @@ def main() -> None:
     ap.add_argument("--threads", type=int, default=0)
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--mode", choices=["clean", "verbatim"], default="clean")
+    ap.add_argument("--mode", choices=["clean", "verbatim"], default="verbatim")
     ap.add_argument("--vad", choices=["off", "auto", "energy", "silero"], default="off")
     ap.add_argument("--api-key", default=os.environ.get("CUCKOO_API_KEY"))
     ap.add_argument("--max-tokens", type=int, default=512)

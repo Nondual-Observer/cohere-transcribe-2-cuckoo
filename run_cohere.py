@@ -23,10 +23,10 @@ import importlib.util
 import json
 import os
 import platform
+import struct
 import subprocess
 import sys
 import tempfile
-import wave
 from pathlib import Path
 from typing import Any
 
@@ -120,14 +120,14 @@ def load_audio_16k(audio: str | Path | np.ndarray) -> np.ndarray:
     return decode_audio_16k(audio)
 
 
-def _write_wav16(path: Path, pcm: np.ndarray) -> None:
-    clean = np.nan_to_num(pcm, nan=0.0, posinf=1.0, neginf=-1.0)
-    pcm16 = np.clip(np.round(clean * 32767.0), -32768, 32767).astype("<i2")
-    with wave.open(str(path), "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(16000)
-        wf.writeframes(pcm16.tobytes())
+def _write_wav_f32(path: Path, pcm: np.ndarray) -> None:
+    """Write lossless 16 kHz mono IEEE float32 RIFF/WAVE (`fmt=3, bits=32`) for exact C++ CPU parity."""
+    clean = np.ascontiguousarray(np.nan_to_num(pcm, nan=0.0, posinf=0.0, neginf=0.0), dtype="<f4")
+    payload = clean.tobytes()
+    fmt_chunk = struct.pack("<4sIHHIIHH", b"fmt ", 16, 3, 1, 16000, 16000 * 4, 4, 32)
+    data_chunk = struct.pack("<4sI", b"data", len(payload)) + payload
+    riff = struct.pack("<4sI4s", b"RIFF", 4 + len(fmt_chunk) + len(data_chunk), b"WAVE") + fmt_chunk + data_chunk
+    path.write_bytes(riff)
 
 
 class CuckooCohereCPU:
@@ -156,7 +156,7 @@ class CuckooCohereCPU:
         self,
         audio: str | Path | np.ndarray,
         language: str | None = "en",
-        mode: str = "clean",
+        mode: str = "verbatim",
         pnc: bool = True,
         max_new_tokens: int = 512,
     ) -> dict[str, Any]:
@@ -169,9 +169,9 @@ class CuckooCohereCPU:
             raise ValueError(f"Unsupported language {language!r}; supported: {SUPPORTED_LANGS}")
         pcm = decode_audio_16k(audio)
         with tempfile.TemporaryDirectory() as td:
-            wav_p = Path(td) / "in16k.wav"
+            wav_p = Path(td) / "in16k_f32.wav"
             json_p = Path(td) / "out.json"
-            _write_wav16(wav_p, pcm)
+            _write_wav_f32(wav_p, pcm)
             cmd = [
                 str(self.cpu_bin),
                 "--sph", str(self.sph_path),
@@ -227,7 +227,7 @@ def main() -> None:
     ap.add_argument("--sph", default=None, help="Path to cohere_transcribe_2_cuckoo.sph (or Nano .sph)")
     ap.add_argument("--audio", default=None, help="Input audio file path")
     ap.add_argument("--lang", default="auto", choices=list(SUPPORTED_LANGS), help="Language code or 'auto' (<|unklang|>)")
-    ap.add_argument("--mode", default="clean", choices=["clean", "verbatim"], help="Transcript mode ('clean' or 'verbatim')")
+    ap.add_argument("--mode", default="verbatim", choices=["clean", "verbatim"], help="Transcript mode ('verbatim' or 'clean')")
     ap.add_argument("--no-pnc", action="store_true", help="Disable punctuation and capitalization")
     ap.add_argument("--vad", default="off", choices=["off", "auto", "energy", "silero"], help="Optional VAD pre-segmentation (default: off)")
     ap.add_argument("--max-tokens", type=int, default=512, help="Max decoded tokens per chunk")
