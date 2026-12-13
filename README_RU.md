@@ -20,41 +20,25 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 *Компактная Cohere Transcribe 2.0 Nano (456M) уменьшается с 0,91 ГБ до 288 МБ (в 3,16 раза) за счёт data-free подгонки масштаба ALS-5 и 8-битной защиты слоёв conv.pw2 и 4-слойного декодера.*
 
-- **Рабочая память (Cohere 2.0 2.15B на CPU, Apple GPU и NVIDIA GPU):** на Intel Xeon AVX2 без видеокарты автономный движок C++17 снижает пиковое ОЗУ в 3,96 раза (с 5,36 до 1,36 ГБ). На Apple M1 Max GPU активная память падает в 3,33 раза (с 5,17 до 1,55 ГБ), а на NVIDIA Tesla T4 нативный CUDA C++17 сокращает пиковую видеопамять в 3,48 раза (с 4,89 до 1,41 ГБ).
+- **Рабочая память (2.15B и Nano на CPU, Apple GPU и NVIDIA GPU):** на Intel Xeon AVX2 без видеокарты автономный C++17 снижает пиковое ОЗУ в 3,96 раза для 2.15B (1,36 против 5,36 ГБ) и в 4,23 раза для Nano (0,47 против 1,97 ГБ). На Apple M1 Max GPU активная память падает в 3,33 и 3,24 раза, а на Tesla T4 пиковая видеопамять сокращается в 3,48 и 2,42 раза.
 
-![Рабочая память: Cohere Transcribe 2.0 2.15B (RU)](cards/card_cohere_cuckoo_02_memory_ru.png)
+![Рабочая память: Cohere Transcribe 2.0 и Nano (RU)](cards/card_cohere_cuckoo_02_memory_ru.png)
 
-- **Рабочая память (Cohere Nano 456M на CPU, Apple GPU и NVIDIA GPU):** на Intel Xeon AVX2 пиковое ОЗУ падает в 4,23 раза (с 1,97 до 0,47 ГБ). На Apple M1 Max GPU активная память снижается в 3,24 раза (с 1,85 до 0,57 ГБ), а на Tesla T4 пиковая видеопамять сокращается в 2,42 раза (с 1,27 до 0,52 ГБ).
+- **Скорость на GPU (Apple M1 Max и NVIDIA Tesla T4):** на Apple M1 Max GPU движок Cuckoo MLX достигает 42,7x на 2.15B (в 2,05 раза быстрее 16-bit FP16) и 108,6x на Nano (в 2,81 раза быстрее FP16). На NVIDIA Tesla T4 нативный CUDA C++17 показывает 49,7x на 2.15B (в 3,33 раза быстрее, старт в 39 раз быстрее) и 81,4x на Nano (в 3,29 раза быстрее).
 
-![Рабочая память: Cohere Transcribe 2.0 Nano 456M (RU)](cards/card_cohere_cuckoo_02b_memory_nano_ru.png)
-
-- **Скорость на GPU (Cohere 2.0 2.15B):** на Apple M1 Max GPU движок Cuckoo MLX работает на скорости 42,7x реального времени (в 2,05 раза быстрее официального 16-bit FP16 и в 4,57 раза быстрее штатного BF16). На NVIDIA Tesla T4 нативный CUDA C++17 достигает 49,7x (в 3,33 раза быстрее 16-bit, холодный старт в 39 раз быстрее).
-
-![Скорость GPU: Cohere Transcribe 2.0 2.15B (RU)](cards/card_cohere_cuckoo_03_speed_gpu_ru.png)
-
-- **Скорость на GPU (Cohere Nano 456M):** на Apple M1 Max GPU 288 МБ сборка Cuckoo Nano достигает 108,6x реального времени (в 2,81 раза быстрее 16-bit FP16 и в 4,02 раза быстрее BF16). На NVIDIA Tesla T4 нативный CUDA C++17 показывает 81,4x (в 3,29 раза быстрее 16-bit).
-
-![Скорость GPU: Cohere Transcribe 2.0 Nano 456M (RU)](cards/card_cohere_cuckoo_03c_speed_gpu_nano_ru.png)
+![Скорость GPU: Cohere Transcribe 2.0 и Nano (RU)](cards/card_cohere_cuckoo_03_speed_gpu_ru.png)
 
 - **Скорость на чистом CPU (Intel Xeon 2,0 ГГц AVX2, 1 физ. ядро / 2 потока):** без видеокарты и без Python автономный C++17 AVX2 опережает официальный 16-bit BF16 на обеих моделях: 0,48x против 0,43x на 2.15B и 2,41x против 1,90x на Nano (2,22x против 1,91x на 1 потоке).
 
 ![Скорость чистого CPU на Intel Xeon AVX2 (RU)](cards/card_cohere_cuckoo_03b_speed_cpu_ru.png)
 
-- **Open ASR Leaderboard v1.18.2 (версия 2.15B, 69 884 записи, 154,6 ч, 0% обрывов):** по всем 7 открытым сплитам лидерборда data-free Cuckoo 2.15B (1,15 ГБ) держит 4,40% против 4,39% у 4,30 ГБ 16-битного оригинала (+0,01 п.п.), выигрывая VoxPopuli, Earnings-22 и Monsoon при точной ничьей 1,98% на 100-часовом SPGISpeech.
+- **Open ASR Leaderboard v1.18.2 (69 884 записи, 154,6 ч, 0% обрывов):** по всем 7 полным открытым сплитам data-free Cuckoo 2.15B (1,15 ГБ) держит паритет с 16-bit на уровне 4,40% против 4,39% (+0,01 п.п.), а 288 МБ Cuckoo Nano снижает ошибку на 0,15 п.п. ниже опубликованного 16-bit Nano (5,07% против 5,22%) и выигрывает контрольный прогон 16-bit Nano с `language=en` на URGENT 2024 (8,70% против 8,94%).
 
-![Бенчмарки Open ASR Leaderboard v1.18.2: 2.15B (RU)](cards/card_cohere_cuckoo_04_open_asr_ru.png)
+![Бенчмарки Open ASR Leaderboard v1.18.2: 2.15B и Nano (RU)](cards/card_cohere_cuckoo_04_open_asr_ru.png)
 
-- **Open ASR Leaderboard v1.18.2 (версия Nano 456M, 69 884 записи, 154,6 ч, 0% обрывов):** относительно опубликованного Cohere среднего по 7 сплитам для 16-bit Nano (5,22%) наша 288 МБ сборка Cuckoo Nano снижает ошибку на 0,15 п.п. до 5,07%, повторяя SPGISpeech (2,18%) и VoxPopuli (1,60%), обходя GigaSpeech (7,32% против 7,33%) и улучшая шумный URGENT 2024 как против таблицы лидерборда (8,70% против 9,82%), так и против нашего контрольного прогона 16-bit Nano с явным `language=en` на Tesla T4 (8,70% против 8,94%).
+- **Живая речь и акценты (425 записей, 15 367 слов):** на Monsoon-US, LIVA Accented и 41-минутных интервью CORAAL на Apple M1 Max версия Cuckoo 2.15B снижает среднюю ошибку на 0,17 п.п. ниже 16-bit (6,67% против 6,84%, ноль петель), а Cuckoo Nano удерживает 7,77% против 7,66% и обходит 16-bit Nano на CORAAL (8,45% против 8,50%). На 50 клипах тишины и шума без внешнего VAD сборка 2.15B остаётся чистой в 48 из 50 случаев (96%).
 
-![Бенчмарки Open ASR Leaderboard v1.18.2: Nano 456M (RU)](cards/card_cohere_cuckoo_04b_open_asr_nano_ru.png)
-
-- **Живая речь и акценты (версия 2.15B, 425 записей, 15 367 слов):** на едином стенде Apple M1 Max по трём открытым диалоговым корпусам (Monsoon-US, LIVA Accented и 41-минутные интервью CORAAL) Cuckoo 2.15B снижает среднюю ошибку на 0,17 п.п. ниже 16-битного оригинала (6,67% против 6,84%, ноль петель). На 50 клипах тишины и шума без внешнего детектора речи Cuckoo 2.15B выдаёт чистую пустую строку в 48 из 50 случаев (96%).
-
-![Живая речь и акценты: 2.15B (RU)](cards/card_cohere_cuckoo_05_conversational_ru.png)
-
-- **Живая речь и акценты (версия Nano 456M, 425 записей, 15 367 слов):** на тех же трёх диалоговых корпусах 288 МБ Cuckoo Nano идёт в пределах 0,11 п.п. от 912 МБ 16-bit Nano (7,77% против 7,66%) и опережает 16-bit Nano на длинных интервью CORAAL (8,45% против 8,50%).
-
-![Живая речь и акценты: Nano 456M (RU)](cards/card_cohere_cuckoo_05b_conversational_nano_ru.png)
+![Живая речь и акценты: 2.15B и Nano (RU)](cards/card_cohere_cuckoo_05_conversational_ru.png)
 
 ## Сводка Open ASR Leaderboard v1.18.2 (100% сплиты, beam = 1)
 

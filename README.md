@@ -20,41 +20,25 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 *Cohere Transcribe 2.0 Nano (456M) shrinks from 0.91 GB in 16-bit BF16 to 288 MB (3.16x smaller) using data-free ALS-5 scale fitting plus 8-bit protection on pointwise Conv2 and the 4-layer decoder.*
 
-- **Runtime Memory (Cohere 2.0 2.15B across CPU, Apple GPU, and NVIDIA GPU):** on Intel Xeon AVX2 without GPU, standalone C++17 reduces peak RAM 3.96x (5.36 GB down to 1.36 GB). On Apple M1 Max GPU, active memory drops 3.33x (5.17 GB down to 1.55 GB), and on NVIDIA Tesla T4, native CUDA C++17 cuts peak VRAM 3.48x (4.89 GB down to 1.41 GB).
+- **Runtime Memory (2.15B and Nano across CPU, Apple GPU, and NVIDIA GPU):** on Intel Xeon AVX2 without GPU, standalone C++17 reduces peak RAM 3.96x for 2.15B (1.36 GB vs. 5.36 GB) and 4.23x for Nano (0.47 GB vs. 1.97 GB). On Apple M1 Max GPU, active memory drops 3.33x for 2.15B and 3.24x for Nano, while NVIDIA Tesla T4 VRAM drops 3.48x and 2.42x.
 
-![Runtime Memory: Cohere Transcribe 2.0 2.15B (EN)](cards/card_cohere_cuckoo_02_memory_en.png)
+![Runtime Memory: Cohere Transcribe 2.0 & Nano (EN)](cards/card_cohere_cuckoo_02_memory_en.png)
 
-- **Runtime Memory (Cohere Nano 456M across CPU, Apple GPU, and NVIDIA GPU):** on Intel Xeon AVX2, peak RAM drops 4.23x (1.97 GB down to 0.47 GB). On Apple M1 Max GPU, active memory drops 3.24x (1.85 GB down to 0.57 GB), and on Tesla T4, peak VRAM drops 2.42x (1.27 GB down to 0.52 GB).
+- **GPU Inference Speed (Apple M1 Max and NVIDIA Tesla T4):** on Apple M1 Max GPU, Cuckoo MLX reaches 42.7x real-time for 2.15B (2.05x faster than 16-bit FP16) and 108.6x for Nano (2.81x faster than FP16). On NVIDIA Tesla T4, native CUDA C++17 reaches 49.7x for 2.15B (3.33x faster, 39x faster cold load) and 81.4x for Nano (3.29x faster).
 
-![Runtime Memory: Cohere Transcribe 2.0 Nano 456M (EN)](cards/card_cohere_cuckoo_02b_memory_nano_en.png)
-
-- **GPU Inference Speed (Cohere 2.0 2.15B):** on Apple M1 Max GPU, Cuckoo MLX reaches 42.7x real-time (2.05x faster than official 16-bit FP16 and 4.57x faster than default BF16). On NVIDIA Tesla T4, native CUDA C++17 reaches 49.7x real-time (3.33x faster than 16-bit, with 39x faster cold load).
-
-![GPU Speed: Cohere Transcribe 2.0 2.15B (EN)](cards/card_cohere_cuckoo_03_speed_gpu_en.png)
-
-- **GPU Inference Speed (Cohere Nano 456M):** on Apple M1 Max GPU, 288 MB Cuckoo Nano reaches 108.6x real-time (2.81x faster than 16-bit FP16 and 4.02x faster than BF16). On NVIDIA Tesla T4, native CUDA C++17 reaches 81.4x real-time (3.29x faster than 16-bit).
-
-![GPU Speed: Cohere Transcribe 2.0 Nano 456M (EN)](cards/card_cohere_cuckoo_03c_speed_gpu_nano_en.png)
+![GPU Speed: Cohere Transcribe 2.0 & Nano (EN)](cards/card_cohere_cuckoo_03_speed_gpu_en.png)
 
 - **Pure CPU Speed (Intel Xeon 2.0 GHz AVX2, 1 Physical Core / 2 Threads):** without GPU or Python, standalone C++17 AVX2 outperforms official 16-bit BF16 on both 2.15B (0.48x vs. 0.43x) and Nano (2.41x vs. 1.90x; 2.22x vs. 1.91x on 1 thread).
 
 ![Pure CPU Speed on Intel Xeon AVX2 (EN)](cards/card_cohere_cuckoo_03b_speed_cpu_en.png)
 
-- **Open ASR Leaderboard v1.18.2 (Full 2.15B, 69,884 Clips, 154.6 Hours, 0% Cutoffs):** across all 7 public leaderboard splits, data-free Cuckoo 2.15B (1.15 GB) reaches 4.40% average WER vs. 4.39% for the 4.30 GB 16-bit original (+0.01 pp parity), winning VoxPopuli, Earnings-22, and Monsoon while tying 100-hour SPGISpeech at 1.98%.
+- **Open ASR Leaderboard v1.18.2 (69,884 Clips, 154.6 Hours, 0% Cutoffs):** across all 7 full public splits, data-free 1.15 GB Cuckoo 2.15B matches 16-bit at 4.40% vs. 4.39% (+0.01 pp), while 288 MB Cuckoo Nano lowers 7-split WER by 0.15 pp below published 16-bit Nano (5.07% vs. 5.22%) and beats our explicit English T4 control run on URGENT 2024 (8.70% vs. 8.94%).
 
-![Open ASR Leaderboard v1.18.2 Benchmarks: 2.15B (EN)](cards/card_cohere_cuckoo_04_open_asr_en.png)
+![Open ASR Leaderboard v1.18.2 Benchmarks: 2.15B & Nano (EN)](cards/card_cohere_cuckoo_04_open_asr_en.png)
 
-- **Open ASR Leaderboard v1.18.2 (Nano 456M, 69,884 Clips, 154.6 Hours, 0% Cutoffs):** against Cohere's published 16-bit Nano leaderboard average of 5.22%, data-free 288 MB Cuckoo Nano reduces 7-split WER by 0.15 pp to 5.07%, tying SPGISpeech (2.18%) and VoxPopuli (1.60%), beating GigaSpeech (7.32% vs. 7.33%), and beating noisy URGENT 2024 against both the published score (8.70% vs. 9.82%) and our explicit English T4 control run of 16-bit Nano (8.70% vs. 8.94%).
+- **Conversational and Accented English (425 Recordings, 15,367 Words):** across Monsoon-US, LIVA Accented, and 41-minute CORAAL interviews on Apple M1 Max, Cuckoo 2.15B lowers mean WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops), while Cuckoo Nano holds 7.77% vs. 7.66% and wins CORAAL (8.45% vs. 8.50%). On a 50-clip silence and noise suite without external VAD, Cuckoo 2.15B stays clean on 48 of 50 clips (96%).
 
-![Open ASR Leaderboard v1.18.2 Benchmarks: Nano 456M (EN)](cards/card_cohere_cuckoo_04b_open_asr_nano_en.png)
-
-- **Conversational and Accented English (Full 2.15B, 425 Recordings, 15,367 Words):** evaluated head-to-head on identical Apple M1 Max hardware across Monsoon-US, LIVA Accented, and 41-minute CORAAL interviews, Cuckoo 2.15B lowers average WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops). On a 50-clip silence and broadband-noise suite without external VAD, Cuckoo 2.15B outputs clean empty transcripts on 48 of 50 clips (96%).
-
-![Conversational and Accented English Benchmarks: 2.15B (EN)](cards/card_cohere_cuckoo_05_conversational_en.png)
-
-- **Conversational and Accented English (Nano 456M, 425 Recordings, 15,367 Words):** on the same three dialogue corpora, 288 MB Cuckoo Nano tracks 912 MB 16-bit Nano within 0.11 pp overall (7.77% vs. 7.66%) and beats 16-bit Nano on long CORAAL interviews (8.45% vs. 8.50%).
-
-![Conversational and Accented English Benchmarks: Nano 456M (EN)](cards/card_cohere_cuckoo_05b_conversational_nano_en.png)
+![Conversational and Accented English Benchmarks: 2.15B & Nano (EN)](cards/card_cohere_cuckoo_05_conversational_en.png)
 
 ## Open ASR Leaderboard v1.18.2 Summary (100% Splits, beam = 1)
 

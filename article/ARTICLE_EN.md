@@ -79,13 +79,9 @@ Because zero-data spherical quantization preserves out-of-distribution generaliz
 
 All 9 public splits were evaluated at 100% split coverage under greedy decoding with a 512-token cap per 35-second window (beam = 1) following the exact Hugging Face Open ASR Leaderboard v1.18.2 and Cohere PR #325 protocol: `clean` transcript mode on SPGISpeech, `verbatim` mode with punctuation on all other splits, official English text normalization, and `kaldialign` edit distance with compound-word merging.
 
-![Open ASR Leaderboard v1.18.2 Benchmarks: 2.15B (EN)](../cards/card_cohere_cuckoo_04_open_asr_en.png)
+![Open ASR Leaderboard v1.18.2 Benchmarks: 2.15B & Nano (EN)](../cards/card_cohere_cuckoo_04_open_asr_en.png)
 
-*Figure 2a. Full-split WER for Cohere Transcribe 2.0 (2.15B): official 16-bit vs. data-free 1.15 GB Cuckoo 2.15B (4.39% vs. 4.40% 7-split average, zero cutoffs).*
-
-![Open ASR Leaderboard v1.18.2 Benchmarks: Nano 456M (EN)](../cards/card_cohere_cuckoo_04b_open_asr_nano_en.png)
-
-*Figure 2b. Full-split WER for Cohere Transcribe 2.0 Nano (456M): official 16-bit Nano vs. data-free 288 MB Cuckoo Nano (5.22% vs. 5.07% 7-split average, zero cutoffs).*
+*Figure 2. Full-split WER on Open ASR Leaderboard v1.18.2 for both 2.15B (4.39% vs. 4.40%) and Nano 456M (5.22% vs. 5.07%), zero cutoffs.*
 
 Against Cohere's published 16-bit Nano Open ASR table (5.22% average, 9.82% on noisy URGENT 2024), data-free 288 MB Cuckoo Nano lowers 7-split WER by 0.15 pp to 5.07%. To ensure a strict apples-to-apples comparison on URGENT 2024 without any language-detection discrepancy, we also evaluated official 16-bit Nano directly on Tesla T4 with explicit `language=en` and `verbatim` mode: 16-bit Nano scored 8.94% WER (5.09% adjusted 7-split average), confirming that 288 MB Cuckoo Nano with ALS-5 outlier clipping genuinely improves noisy speech accuracy by 0.24 pp (8.70% vs. 8.94%).
 
@@ -108,17 +104,11 @@ Against Cohere's published 16-bit Nano Open ASR table (5.22% average, 9.82% on n
 
 Because private conversational benchmarks on the Open ASR Leaderboard are held out behind closed access, we constructed a transparent three-corpus open proxy spanning spontaneous telephone dialogue (VoiceArena Monsoon-US, 382 clips), non-native accented speech (LIVA Accented English across Arabic, Filipino, and West African speakers, 39 turns), and 4 long spontaneous regional interviews from CORAAL (Washington DC and Valdosta GA, 41 minutes and 6,200 words). All four builds ran head-to-head on identical Apple M1 Max hardware.
 
-![Conversational and Accented English Benchmarks: 2.15B (EN)](../cards/card_cohere_cuckoo_05_conversational_en.png)
+![Conversational and Accented English Benchmarks: 2.15B & Nano (EN)](../cards/card_cohere_cuckoo_05_conversational_en.png)
 
-*Figure 3a. Head-to-head WER for 2.15B across three open conversational and accented corpora on Apple M1 Max (6.84% vs. 6.67%, -0.17 pp, zero loops).*
+*Figure 3. Head-to-head WER across three open conversational and accented corpora on Apple M1 Max for 2.15B (6.84% vs. 6.67%) and Nano (7.66% vs. 7.77%).*
 
-Cuckoo 2.15B reduced average WER by 0.17 pp compared with the unquantized 16-bit original (6.67% vs. 6.84%), winning Monsoon-US (2.90% vs. 2.96%) and LIVA Accented (9.38% vs. 9.86%) while staying within 0.04 pp on CORAAL (7.73% vs. 7.69%).
-
-![Conversational and Accented English Benchmarks: Nano 456M (EN)](../cards/card_cohere_cuckoo_05b_conversational_nano_en.png)
-
-*Figure 3b. Head-to-head WER for Nano 456M across the same three conversational and accented corpora (7.66% vs. 7.77%, winning CORAAL 8.45% vs. 8.50%).*
-
-Cuckoo Nano (288 MB) tracked 912 MB 16-bit Nano closely at 7.77% vs. 7.66% across the three dialogue corpora and outperformed 16-bit Nano on long spontaneous CORAAL interviews (8.45% vs. 8.50%).
+Cuckoo 2.15B reduced average WER by 0.17 pp compared with the unquantized 16-bit original (6.67% vs. 6.84%), winning Monsoon-US (2.90% vs. 2.96%) and LIVA Accented (9.38% vs. 9.86%) while staying within 0.04 pp on CORAAL. Cuckoo Nano (288 MB) tracked 912 MB 16-bit Nano closely overall (7.77% vs. 7.66%) and outperformed 16-bit Nano on long spontaneous CORAAL interviews (8.45% vs. 8.50%).
 
 ### 3.3 Silence Stress Test and 14-Language Verification
 
@@ -130,29 +120,17 @@ On a 50-clip stress suite of digital silence, white noise, pink noise, and low-S
 
 All speed and memory benchmarks were executed in isolated fresh processes on the same English audio suite so cold-load time, driver-reported VRAM, and process RSS reflect real deployment behavior without warm-cache artifacts.
 
-![Runtime Memory: Cohere Transcribe 2.0 2.15B (EN)](../cards/card_cohere_cuckoo_02_memory_en.png)
+![Runtime Memory: Cohere Transcribe 2.0 & Nano (EN)](../cards/card_cohere_cuckoo_02_memory_en.png)
 
-*Figure 4a. Disk weight size (solid lower bar) and peak active footprint (upper segment) for Cohere 2.0 (2.15B) across Intel Xeon AVX2 CPU, Apple M1 Max GPU, and NVIDIA Tesla T4.*
+*Figure 4. Disk weight size (solid lower bar) and peak active footprint (upper segment) for both 2.15B and Nano across Intel Xeon AVX2 CPU, Apple M1 Max GPU, and NVIDIA Tesla T4.*
 
-For the flagship 2.15B build, Cuckoo cuts peak RAM 3.96x on Intel Xeon AVX2 (5.36 GB to 1.36 GB), cuts peak GPU memory 3.33x on Apple M1 Max (5.17 GB to 1.55 GB), and cuts peak VRAM 3.48x on NVIDIA Tesla T4 (4.89 GB to 1.41 GB).
+For the flagship 2.15B build, Cuckoo cuts peak RAM 3.96x on Intel Xeon AVX2 (1.36 GB vs. 5.36 GB), cuts peak GPU memory 3.33x on Apple M1 Max (1.55 GB vs. 5.17 GB), and cuts peak VRAM 3.48x on NVIDIA Tesla T4 (1.41 GB vs. 4.89 GB). For Nano (456M), peak memory drops 4.23x on Xeon CPU, 3.24x on Apple M1 Max GPU, and 2.42x on Tesla T4.
 
-![Runtime Memory: Cohere Transcribe 2.0 Nano 456M (EN)](../cards/card_cohere_cuckoo_02b_memory_nano_en.png)
+![GPU Speed: Cohere Transcribe 2.0 & Nano (EN)](../cards/card_cohere_cuckoo_03_speed_gpu_en.png)
 
-*Figure 4b. Disk weight size and peak active footprint for Cohere Nano (456M) across Intel Xeon AVX2 CPU, Apple M1 Max GPU, and NVIDIA Tesla T4.*
+*Figure 5. Short-clip GPU transcription speed (times real-time) for both 2.15B and Nano on Apple M1 Max and NVIDIA Tesla T4 (beam = 1).*
 
-For Nano (456M), Cuckoo reduces peak RAM 4.23x on Intel Xeon AVX2 (1.97 GB to 0.47 GB), cuts peak GPU memory 3.24x on Apple M1 Max (1.85 GB to 0.57 GB), and cuts peak VRAM 2.42x on Tesla T4 (1.27 GB to 0.52 GB).
-
-![GPU Speed: Cohere Transcribe 2.0 2.15B (EN)](../cards/card_cohere_cuckoo_03_speed_gpu_en.png)
-
-*Figure 5a. Short-clip GPU transcription speed (times real-time) for Cohere 2.0 (2.15B) on Apple M1 Max and NVIDIA Tesla T4 (beam = 1).*
-
-On Apple M1 Max GPU, Cuckoo 2.15B runs 2.05x faster than 16-bit FP16 (42.7x vs. 20.8x) and 4.57x faster than default BF16. On NVIDIA Tesla T4, native CUDA C++17 runs 3.33x faster than 16-bit (49.7x vs. 14.9x) with a 39x faster cold load.
-
-![GPU Speed: Cohere Transcribe 2.0 Nano 456M (EN)](../cards/card_cohere_cuckoo_03c_speed_gpu_nano_en.png)
-
-*Figure 5b. Short-clip GPU transcription speed (times real-time) for Cohere Nano (456M) on Apple M1 Max and NVIDIA Tesla T4 (beam = 1).*
-
-For Nano (456M), Cuckoo MLX reaches 108.6x real-time on Apple M1 Max, running 2.81x faster than 16-bit FP16 and 4.02x faster than default BF16. Native CUDA C++17 reaches 81.4x on Tesla T4 (3.29x faster than 16-bit).
+On Apple M1 Max GPU, Cuckoo runs 2.05x faster than 16-bit FP16 on 2.15B and 2.81x faster on Nano, beating default BF16 by over 4x. On NVIDIA Tesla T4, native CUDA C++17 accelerates transcription 3.33x on 2.15B (with a 39x faster cold load) and 3.29x on Nano.
 
 ![Pure CPU Speed on Intel Xeon AVX2 (EN)](../cards/card_cohere_cuckoo_03b_speed_cpu_en.png)
 
