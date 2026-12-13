@@ -11,8 +11,8 @@
       "size_bytes": 616
     },
     "CMakeLists.txt": {
-      "sha256": "b62ac4d9a33292effcf753eaca78e3d9f6f716645a8918df970e3e7c825d7eae",
-      "size_bytes": 3408
+      "sha256": "99ad843180136a06e2e1359edeabb17a8b4840e5e4d2fb50784fc6818960dd21",
+      "size_bytes": 3519
     },
     "DATASETS_AND_LICENSES.md": {
       "sha256": "f5dbe45870baa62d0004f9afd70b4bf96b38f826a8823d95e0533f9f3d145db7",
@@ -111,8 +111,8 @@
       "size_bytes": 4310
     },
     "engine/cpu_cpp/cuckoo_cohere_cpu.cpp": {
-      "sha256": "98c270e956d08e689af24780f669de1c31ee41721d1f6100b106985033d3be17",
-      "size_bytes": 155892
+      "sha256": "bb14f69599b8b1e165b88adb1f2ad8b8350e4a5fa42a2edce65cee3818b33cf2",
+      "size_bytes": 159760
     },
     "engine/cuda_cpp/cuckoo_cohere_api.h": {
       "sha256": "faf410d7f41957506a4bc532b7f5f13112634c1d64fbba3d325b8f9a333e498d",
@@ -163,8 +163,8 @@
       "size_bytes": 13897
     },
     "tests/test_cohere_cuckoo.py": {
-      "sha256": "05e29d3af9542a329695820399619b7b7e14c371bc393e899f7b10b309017778",
-      "size_bytes": 40753
+      "sha256": "a9de6e9448221be3978fbfc1792797e1db8b1279062680d3cc79c271d66b0ad8",
+      "size_bytes": 42441
     },
     "verification/METRICS_CERTIFICATE.json": {
       "sha256": "52a3e64b90dc081a0398335825818263715aeb3bd2308b3a4d0930dbe1eee654",
@@ -178,7 +178,7 @@
   "files_sha256": {
     ".gitignore": "865300b5d46713ba3b3c876bf88d95faae5c1ed0f2934d24bcab1c7cc7f73c8f",
     "CITATION.cff": "b05ca84d047f7913672049ac555be05bd6174b3a7833f20996248ae1286dad41",
-    "CMakeLists.txt": "b62ac4d9a33292effcf753eaca78e3d9f6f716645a8918df970e3e7c825d7eae",
+    "CMakeLists.txt": "99ad843180136a06e2e1359edeabb17a8b4840e5e4d2fb50784fc6818960dd21",
     "DATASETS_AND_LICENSES.md": "f5dbe45870baa62d0004f9afd70b4bf96b38f826a8823d95e0533f9f3d145db7",
     "LICENSE": "4f6aec577d064e5e750a185d5b86d12525c2beef9ad0cc51a0b9613a6c60f766",
     "README.md": "a39cf5b42dc8f4d65ecbf12b9b45afa7af272ce18ecd87fa2d8865312c439f9f",
@@ -203,7 +203,7 @@
     "cards/card_cohere_cuckoo_05_conversational_ru.png": "a0ea675fbfa47193dfe53697f8f7d17efea32777400562b9663e418b09fc98c6",
     "converter/convert_cohere_transcribe_2_to_sph.py": "7353fe7e103b290a763b8a4e0426df76785b5e83761f43d4bc0ba1a243ba6d8d",
     "docs/SPH_V30_COHERE_SPEC.md": "9e9677f2f19e7ce9b2222ca2a2d6b2152d828bee670d2be979a761fa11e84f0d",
-    "engine/cpu_cpp/cuckoo_cohere_cpu.cpp": "98c270e956d08e689af24780f669de1c31ee41721d1f6100b106985033d3be17",
+    "engine/cpu_cpp/cuckoo_cohere_cpu.cpp": "bb14f69599b8b1e165b88adb1f2ad8b8350e4a5fa42a2edce65cee3818b33cf2",
     "engine/cuda_cpp/cuckoo_cohere_api.h": "faf410d7f41957506a4bc532b7f5f13112634c1d64fbba3d325b8f9a333e498d",
     "engine/cuda_cpp/cuckoo_cohere_cuda.cu": "3af970eed9ffa5370c4a5ab5e804375245a28975386befc717e45adc7c1ea010",
     "engine/cuda_cpp/cuckoo_cohere_cuda_cpp.py": "1ddf0ad60358117fdd92dd11b135b688f5c10a413dfbf46bade9b4b677924c41",
@@ -216,7 +216,7 @@
     "requirements-mlx.txt": "f4ae565b3e2c8aaa75f201d69201931a008b57878249c25982ec7a4e1d6e9341",
     "run_cohere.py": "c7d8f197868f66fac8d3520fa7f7a2fdcf99df7b4afa4b32dee666e2bf289838",
     "server_cohere.py": "0c01dd20e64f59fb62426d54ba051a29a649d3f5d5e29e5cb591437876c2ebc5",
-    "tests/test_cohere_cuckoo.py": "05e29d3af9542a329695820399619b7b7e14c371bc393e899f7b10b309017778",
+    "tests/test_cohere_cuckoo.py": "a9de6e9448221be3978fbfc1792797e1db8b1279062680d3cc79c271d66b0ad8",
     "verification/METRICS_CERTIFICATE.json": "52a3e64b90dc081a0398335825818263715aeb3bd2308b3a4d0930dbe1eee654",
     "verification/verify_repo_integrity.py": "4ff686dd5255d95e44319d58db179df7cf9156fcd9a5700d5e4dfaaab370041c"
   }

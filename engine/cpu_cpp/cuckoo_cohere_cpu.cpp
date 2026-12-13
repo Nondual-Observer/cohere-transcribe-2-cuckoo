@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <fstream>
 #include <functional>
 #include <limits>
@@ -40,6 +41,8 @@
 #if defined(__AVX2__)
 #include <immintrin.h>
 #define CUCKOO_SIMD_AVX2 1
+#elif defined(__x86_64__) || defined(_M_X64)
+#include <emmintrin.h>
 #elif defined(__ARM_NEON) || defined(__aarch64__)
 #include <arm_neon.h>
 #define CUCKOO_SIMD_NEON 1
@@ -207,6 +210,10 @@ struct CohereVocab {
     std::unordered_map<std::string, int> languages;
 
     bool load_from_json(const std::string &raw) {
+        pieces.clear();
+        special_ids.clear();
+        tokens.clear();
+        languages.clear();
         JsonParser jp(raw.data(), raw.size()); JsonVal root;
         if (!jp.parse(root) || root.type != JsonVal::J_OBJ) return false;
         const JsonVal *v = root.get("vocab"); if (!v || v->type != JsonVal::J_ARR) return false;
@@ -311,14 +318,14 @@ static inline float f16_to_f32(uint16_t h) {
 static inline void cpu_relax_hint() {
 #if defined(__x86_64__) || defined(_M_X64)
     _mm_pause();
-#elif defined(__aarch64__) || defined(__arm64__)
+#elif (defined(__aarch64__) || defined(__arm64__)) && (defined(__GNUC__) || defined(__clang__))
     __asm__ __volatile__("yield" ::: "memory");
 #else
     std::this_thread::yield();
 #endif
 }
 
-static inline void prefetch_l1(const void *p) {
+[[maybe_unused]] static inline void prefetch_l1(const void *p) {
 #if defined(CUCKOO_SIMD_AVX2)
     _mm_prefetch(reinterpret_cast<const char *>(p), _MM_HINT_T0);
 #elif defined(__GNUC__) || defined(__clang__)
@@ -333,12 +340,14 @@ class HybridThreadPool {
     std::vector<std::thread> workers_;
     std::mutex call_mtx_;
     std::mutex mu_;
+    std::mutex exc_mtx_;
     std::condition_variable cv_;
     std::atomic<bool> stop_{false};
     std::atomic<uint64_t> gen_{0};
     std::atomic<int> pending_{0};
     std::atomic<int> sleeping_{0};
     const std::function<void(int, int)> *cur_fn_ = nullptr;
+    std::exception_ptr worker_exc_ = nullptr;
     int cur_total_ = 0;
     int cur_active_ = 1;
 
@@ -377,7 +386,14 @@ class HybridThreadPool {
                     if (tid < act && fn) {
                         int c0 = int((int64_t(tot) * tid) / act);
                         int c1 = int((int64_t(tot) * (tid + 1)) / act);
-                        if (c0 < c1) (*fn)(c0, c1);
+                        if (c0 < c1) {
+                            try {
+                                (*fn)(c0, c1);
+                            } catch (...) {
+                                std::lock_guard<std::mutex> elk(exc_mtx_);
+                                if (!worker_exc_) worker_exc_ = std::current_exception();
+                            }
+                        }
                     }
                     pending_.fetch_sub(1, std::memory_order_release);
                 }
@@ -406,18 +422,33 @@ public:
         cur_fn_ = &fn;
         cur_total_ = total;
         cur_active_ = active;
+        worker_exc_ = nullptr;
         pending_.store(n_all, std::memory_order_release);
         gen_.fetch_add(1, std::memory_order_seq_cst);
         if (sleeping_.load(std::memory_order_seq_cst) > 0) {
             std::lock_guard<std::mutex> lk(mu_);
             cv_.notify_all();
         }
+        std::exception_ptr main_exc = nullptr;
         int c1 = int(int64_t(total) / active);
-        if (0 < c1) fn(0, c1);
+        if (0 < c1) {
+            try {
+                fn(0, c1);
+            } catch (...) {
+                main_exc = std::current_exception();
+            }
+        }
         int spins = 0;
         while (pending_.load(std::memory_order_acquire) > 0) {
             if (++spins < 8192) cpu_relax_hint();
             else std::this_thread::yield();
+        }
+        cur_fn_ = nullptr;
+        if (main_exc) std::rethrow_exception(main_exc);
+        if (worker_exc_) {
+            std::exception_ptr ep = worker_exc_;
+            worker_exc_ = nullptr;
+            std::rethrow_exception(ep);
         }
     }
 };
@@ -601,16 +632,15 @@ static inline void fwht64_rows(const float *x, float *y, int M, int D, int n_thr
 
 static inline void rmsnorm_row(const float *x, const float *w, float *y, int D, float eps) {
     if (D <= 0) return;
-    int i = 0;
-    float sq = 0.0f;
 #if defined(CUCKOO_SIMD_AVX2)
+    int i = 0;
     __m256 s0 = _mm256_setzero_ps(), s1 = _mm256_setzero_ps();
     for (; i + 16 <= D; i += 16) {
         __m256 v0 = _mm256_loadu_ps(x + i), v1 = _mm256_loadu_ps(x + i + 8);
         s0 = _mm256_fmadd_ps(v0, v0, s0);
         s1 = _mm256_fmadd_ps(v1, v1, s1);
     }
-    sq = hsum256_ps(_mm256_add_ps(s0, s1));
+    float sq = hsum256_ps(_mm256_add_ps(s0, s1));
     for (; i < D; ++i) sq += x[i] * x[i];
     float rstd = 1.0f / std::sqrt(sq / float(D) + eps);
     __m256 vr = _mm256_set1_ps(rstd);
@@ -620,13 +650,14 @@ static inline void rmsnorm_row(const float *x, const float *w, float *y, int D, 
     }
     for (; j < D; ++j) y[j] = x[j] * rstd * w[j];
 #elif defined(CUCKOO_SIMD_NEON)
+    int i = 0;
     float32x4_t s0 = vdupq_n_f32(0.0f), s1 = vdupq_n_f32(0.0f);
     for (; i + 8 <= D; i += 8) {
         float32x4_t v0 = vld1q_f32(x + i), v1 = vld1q_f32(x + i + 4);
         s0 = vfmaq_f32(s0, v0, v0);
         s1 = vfmaq_f32(s1, v1, v1);
     }
-    sq = vaddvq_f32(vaddq_f32(s0, s1));
+    float sq = vaddvq_f32(vaddq_f32(s0, s1));
     for (; i < D; ++i) sq += x[i] * x[i];
     float rstd = 1.0f / std::sqrt(sq / float(D) + eps);
     float32x4_t vr = vdupq_n_f32(rstd);
@@ -810,7 +841,7 @@ static inline void quantize_act_q8_eo_range(const float *X, int m0, int m1, int 
             m128 = _mm_max_ps(m128, _mm_movehl_ps(m128, m128));
             m128 = _mm_max_ss(m128, _mm_movehdup_ps(m128));
             float amax = _mm_cvtss_f32(m128);
-            if (amax <= 1e-8f) {
+            if (!(amax > 1e-8f) || !std::isfinite(amax)) {
                 dm[b].scale = 0.0f;
                 std::memset(dm[b].even, 0, 32);
                 std::memset(dm[b].odd, 0, 32);
@@ -851,7 +882,7 @@ static inline void quantize_act_q8_eo_range(const float *X, int m0, int m1, int 
                 mx3 = vmaxq_f32(mx3, vabsq_f32(vld1q_f32(xb + i + 12)));
             }
             float amax = vmaxvq_f32(vmaxq_f32(vmaxq_f32(mx0, mx1), vmaxq_f32(mx2, mx3)));
-            if (amax <= 1e-8f) {
+            if (!(amax > 1e-8f) || !std::isfinite(amax)) {
                 dm[b].scale = 0.0f;
                 std::memset(dm[b].even, 0, 32);
                 std::memset(dm[b].odd, 0, 32);
@@ -883,12 +914,23 @@ static inline void quantize_act_q8_eo_range(const float *X, int m0, int m1, int 
         for (int b = 0; b < nb; ++b) {
             const float *xb = xm + b * 64;
             float amax = 0.0f;
-            for (int i = 0; i < 64; ++i) amax = std::max(amax, std::fabs(xb[i]));
-            float inv = (amax > 1e-8f) ? (127.0f / amax) : 0.0f;
-            dm[b].scale = (amax > 1e-8f) ? (amax * kInv127Sq) : 0.0f;
+            for (int i = 0; i < 64; ++i) {
+                float av = std::fabs(xb[i]);
+                if (std::isfinite(av) && av > amax) amax = av;
+            }
+            if (!(amax > 1e-8f)) {
+                dm[b].scale = 0.0f;
+                std::memset(dm[b].even, 0, 32);
+                std::memset(dm[b].odd, 0, 32);
+                continue;
+            }
+            float inv = 127.0f / amax;
+            dm[b].scale = amax * kInv127Sq;
             for (int k = 0; k < 32; ++k) {
-                dm[b].even[k] = int8_t(std::clamp(int(std::lrintf(xb[2 * k]     * inv)), -127, 127));
-                dm[b].odd[k]  = int8_t(std::clamp(int(std::lrintf(xb[2 * k + 1] * inv)), -127, 127));
+                float ve = std::isfinite(xb[2 * k]) ? xb[2 * k] : 0.0f;
+                float vo = std::isfinite(xb[2 * k + 1]) ? xb[2 * k + 1] : 0.0f;
+                dm[b].even[k] = int8_t(std::clamp(int(std::lrintf(ve * inv)), -127, 127));
+                dm[b].odd[k]  = int8_t(std::clamp(int(std::lrintf(vo * inv)), -127, 127));
             }
         }
     }
@@ -918,7 +960,7 @@ static inline void quantize_act_q8_lin_range(const float *X, int m0, int m1, int
             m128 = _mm_max_ps(m128, _mm_movehl_ps(m128, m128));
             m128 = _mm_max_ss(m128, _mm_movehdup_ps(m128));
             float amax = _mm_cvtss_f32(m128);
-            if (amax <= 1e-8f) {
+            if (!(amax > 1e-8f) || !std::isfinite(amax)) {
                 dm[b].scale = 0.0f;
                 std::memset(dm[b].q, 0, 64);
                 continue;
@@ -954,7 +996,7 @@ static inline void quantize_act_q8_lin_range(const float *X, int m0, int m1, int
                 mx3 = vmaxq_f32(mx3, vabsq_f32(vld1q_f32(xb + i + 12)));
             }
             float amax = vmaxvq_f32(vmaxq_f32(vmaxq_f32(mx0, mx1), vmaxq_f32(mx2, mx3)));
-            if (amax <= 1e-8f) {
+            if (!(amax > 1e-8f) || !std::isfinite(amax)) {
                 dm[b].scale = 0.0f;
                 std::memset(dm[b].q, 0, 64);
                 continue;
@@ -979,11 +1021,20 @@ static inline void quantize_act_q8_lin_range(const float *X, int m0, int m1, int
         for (int b = 0; b < nb; ++b) {
             const float *xb = xm + b * 64;
             float amax = 0.0f;
-            for (int i = 0; i < 64; ++i) amax = std::max(amax, std::fabs(xb[i]));
-            float inv = (amax > 1e-8f) ? (127.0f / amax) : 0.0f;
-            dm[b].scale = (amax > 1e-8f) ? (amax * kInv127Sq) : 0.0f;
             for (int i = 0; i < 64; ++i) {
-                dm[b].q[i] = int8_t(std::clamp(int(std::lrintf(xb[i] * inv)), -127, 127));
+                float av = std::fabs(xb[i]);
+                if (std::isfinite(av) && av > amax) amax = av;
+            }
+            if (!(amax > 1e-8f)) {
+                dm[b].scale = 0.0f;
+                std::memset(dm[b].q, 0, 64);
+                continue;
+            }
+            float inv = 127.0f / amax;
+            dm[b].scale = amax * kInv127Sq;
+            for (int i = 0; i < 64; ++i) {
+                float vx = std::isfinite(xb[i]) ? xb[i] : 0.0f;
+                dm[b].q[i] = int8_t(std::clamp(int(std::lrintf(vx * inv)), -127, 127));
             }
         }
     }
@@ -1270,11 +1321,12 @@ static void gemm_u4_q8_slice(
 ) {
     const int R = lin.R, C = lin.C, nb = C >> 6;
     const size_t w_stride = size_t(C >> 1);
+    int r = r0;
+#if defined(CUCKOO_SIMD_AVX2) || defined(CUCKOO_SIMD_NEON)
     constexpr int KB = 32; // 32 * 256B = 8 KiB weight panel -> 100% L1d resident even at C=5120!
     alignas(64) int8_t w_unp[KB * 256];
     alignas(64) float  w_sc[KB * 4];
-
-    int r = r0;
+#endif
 #if defined(CUCKOO_SIMD_AVX2)
     __m256i v_lut = _mm256_broadcastsi128_si256(_mm_load_si128(reinterpret_cast<const __m128i *>(qt.lut16_i8)));
     __m256i mask0f = _mm256_set1_epi8(0x0F);
@@ -1482,12 +1534,13 @@ static void gemm_i8_q8_slice(
     const CpuLinearQ &lin, const ActQ8Lin64 *Xq, float *Y, int M, int r0, int r1, bool add_bias
 ) {
     const int R = lin.R, C = lin.C, nb = C >> 6;
+    const int8_t *wb_all = reinterpret_cast<const int8_t *>(lin.w);
+    int r = r0;
+#if defined(CUCKOO_SIMD_AVX2) || defined(CUCKOO_SIMD_NEON)
     constexpr int KB = 32;
     alignas(64) int8_t w_unp[KB * 256];
     alignas(64) float  w_sc[KB * 4];
-    const int8_t *wb_all = reinterpret_cast<const int8_t *>(lin.w);
-
-    int r = r0;
+#endif
 #if defined(CUCKOO_SIMD_AVX2)
     __m256i ones16 = _mm256_set1_epi16(1);
     __m256i vmin127 = _mm256_set1_epi8(-127);
@@ -1835,7 +1888,7 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out) 
         if (adv > sz - pos) break;
         pos += adv;
     }
-    if (!data_ptr || ch == 0 || ch > 64 || sr == 0 || sr > 768000 || (fmt != 1 && fmt != 3)) return false;
+    if (!data_ptr || ch == 0 || ch > 64 || sr < 1000 || sr > 768000 || (fmt != 1 && fmt != 3)) return false;
     size_t bps = bits / 8;
     if (bps == 0) return false;
     size_t frames = data_sz / (bps * ch);
@@ -1849,9 +1902,9 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out) 
             else if (fmt == 3 && bits == 64) { double v = 0.0; std::memcpy(&v, s, 8); acc += std::isfinite(v) ? v : 0.0; }
             else if (fmt == 1 && bits == 16) { acc += double(int16_t(rd_u16_le(s))) / 32768.0; }
             else if (fmt == 1 && bits == 24) {
-                int32_t v = int32_t(s[0]) | (int32_t(s[1]) << 8) | (int32_t(s[2]) << 16);
-                if (v & 0x800000) v |= ~0xFFFFFF;
-                acc += double(v) / 8388608.0;
+                uint32_t u = uint32_t(s[0]) | (uint32_t(s[1]) << 8) | (uint32_t(s[2]) << 16);
+                if (u & 0x800000u) u |= 0xFF000000u;
+                acc += double(int32_t(u)) / 8388608.0;
             } else if (fmt == 1 && bits == 32) { acc += double(int32_t(rd_u32_le(s))) / 2147483648.0; }
             else if (fmt == 1 && bits == 8) { acc += (double(s[0]) - 128.0) / 128.0; }
             else return false;
@@ -1860,7 +1913,9 @@ static bool load_wav_16k_mono(const std::string &path, std::vector<float> &out) 
         mono[i] = std::isfinite(mv) ? mv : 0.0f;
     }
     if (sr == 16000) { out = std::move(mono); return true; }
-    size_t out_n = std::max<size_t>(1, size_t(std::llround(double(frames) * 16000.0 / double(sr))));
+    double est_n = double(frames) * 16000.0 / double(sr);
+    if (!(est_n >= 0.0) || est_n > double(1ULL << 29)) return false;
+    size_t out_n = std::max<size_t>(1, size_t(std::llround(est_n)));
     out.resize(out_n);
     const double ratio = double(sr) / 16000.0;
     const double cutoff = std::min(1.0, 16000.0 / double(sr));
@@ -1948,24 +2003,44 @@ public:
 
     bool load(const std::string &path, std::string &err) {
         auto t0 = std::chrono::steady_clock::now();
+        embed_is_fp16 = false;
+        embed_fp16_ptr = nullptr;
+        mel_fb = nullptr;
+        enc_final_norm = nullptr;
+        dec_final_norm = nullptr;
+        for (int i = 0; i < 5; ++i) { pre_w[i].clear(); pre_b[i] = nullptr; }
+        enc.clear();
+        dec.clear();
+
         std::ifstream f(path, std::ios::binary | std::ios::ate);
         if (!f) { err = "Cannot open " + path; return false; }
         std::streamoff pos_end = f.tellg();
         if (pos_end < 16) { err = "Invalid or empty SPH3 file: " + path; return false; }
         size_t fsz = size_t(pos_end);
         f.seekg(0);
-        blob.resize(fsz);
-        f.read(reinterpret_cast<char *>(blob.data()), std::streamsize(fsz));
-        if (!f || size_t(f.gcount()) != fsz || std::memcmp(blob.data(), "SPH3V30\0", 8) != 0) { err = "Bad SPH3V30 header"; return false; }
+        uint8_t pre[16];
+        f.read(reinterpret_cast<char *>(pre), 16);
+        if (!f || f.gcount() != 16 || std::memcmp(pre, "SPH3V30\0", 8) != 0) { err = "Bad SPH3V30 header"; return false; }
         uint32_t ver = 0, hlen = 0;
-        std::memcpy(&ver, blob.data() + 8, 4);
-        std::memcpy(&hlen, blob.data() + 12, 4);
+        std::memcpy(&ver, pre + 8, 4);
+        std::memcpy(&hlen, pre + 12, 4);
         if (ver != 3) { err = "Unsupported SPH3 version"; return false; }
         if (hlen == 0 || hlen > (64U << 20) || size_t(hlen) > fsz - 16ULL) { err = "Truncated or oversized SPH3 header"; return false; }
-        const size_t data_sz = fsz - (16ULL + size_t(hlen));
-        const uint8_t *base = blob.data() + 16 + hlen;
+        std::string hdr_raw(size_t(hlen), '\0');
+        f.read(hdr_raw.data(), std::streamsize(hlen));
+        if (!f || size_t(f.gcount()) != size_t(hlen)) { err = "Truncated SPH3 header bytes"; return false; }
 
-        JsonParser jp(reinterpret_cast<const char *>(blob.data() + 16), hlen);
+        const size_t data_sz = fsz - (16ULL + size_t(hlen));
+        blob.resize(data_sz + 64ULL);
+        uintptr_t raw_addr = reinterpret_cast<uintptr_t>(blob.data());
+        uint8_t *aligned_base = reinterpret_cast<uint8_t *>((raw_addr + 63ULL) & ~uintptr_t(63));
+        if (data_sz > 0) {
+            f.read(reinterpret_cast<char *>(aligned_base), std::streamsize(data_sz));
+            if (!f || size_t(f.gcount()) != data_sz) { err = "Truncated SPH3 payload"; return false; }
+        }
+        const uint8_t *base = aligned_base;
+
+        JsonParser jp(hdr_raw.data(), hdr_raw.size());
         JsonVal hdr;
         if (!jp.parse(hdr) || hdr.type != JsonVal::J_OBJ) { err = "Bad header JSON"; return false; }
         const JsonVal *jfam = hdr.get("model_family");
@@ -1996,7 +2071,7 @@ public:
         enc_ff_scale = float(a_dbl("enc_ff_scale", 0.5));
         enc_theta = float(a_dbl("enc_rope_theta", 10000.0));
         dec_theta = float(a_dbl("dec_rope_theta", 10000.0));
-        if (n_enc < 1 || n_enc > 256 || n_dec < 1 || n_dec > 128 || vocab_size < 1 ||
+        if (n_enc < 1 || n_enc > 256 || n_dec < 1 || n_dec > 128 || vocab_size < 1 || vocab_size > (1 << 20) ||
             enc_h <= 0 || (enc_h & 63) != 0 || enc_inter <= 0 || (enc_inter & 63) != 0 ||
             dec_h <= 0 || (dec_h & 63) != 0 || dec_inter <= 0 || (dec_inter & 63) != 0 ||
             enc_heads < 1 || enc_hd < 2 || (enc_hd & 1) != 0 || enc_heads * enc_hd != enc_h ||
@@ -2044,6 +2119,10 @@ public:
                     err = "Out-of-bounds quantized tensor in SPH3: " + nm;
                     return false;
                 }
+                if ((size_t(osc) & 1ULL) != 0) {
+                    err = "Misaligned scale offset in SPH3: " + nm;
+                    return false;
+                }
                 q.w = base + size_t(ow);
                 q.sc = reinterpret_cast<const uint16_t *>(base + size_t(osc));
                 qm.emplace(std::move(nm), q);
@@ -2064,6 +2143,10 @@ public:
                 err = "Missing or truncated float32 tensor: " + k;
                 return nullptr;
             }
+            if ((reinterpret_cast<uintptr_t>(it->second.first) & 3ULL) != 0) {
+                err = "Misaligned float32 tensor in SPH3: " + k;
+                return nullptr;
+            }
             return reinterpret_cast<const float *>(it->second.first);
         };
         auto get_f16_vec = [&](const std::string &k, size_t min_elems, std::vector<float> &out_v) -> bool {
@@ -2072,9 +2155,13 @@ public:
                 err = "Missing or truncated float16 tensor: " + k;
                 return false;
             }
-            const uint16_t *h = reinterpret_cast<const uint16_t *>(it->second.first);
+            const uint8_t *hp = it->second.first;
             out_v.resize(it->second.second / 2);
-            for (size_t i = 0; i < out_v.size(); ++i) out_v[i] = f16_to_f32(h[i]);
+            for (size_t i = 0; i < out_v.size(); ++i) {
+                uint16_t hv = 0;
+                std::memcpy(&hv, hp + i * 2, sizeof(hv));
+                out_v[i] = f16_to_f32(hv);
+            }
             return true;
         };
         auto get_q = [&](const std::string &wk, const std::string &bk, int exp_r, int exp_c, CpuLinearQ &out_q) -> bool {
@@ -2158,6 +2245,10 @@ public:
                 err = "Missing or truncated dec.embed_tokens";
                 return false;
             }
+            if ((reinterpret_cast<uintptr_t>(eit->second.first) & 1ULL) != 0) {
+                err = "Misaligned float16 dec.embed_tokens in SPH3";
+                return false;
+            }
             embed_fp16_ptr = reinterpret_cast<const uint16_t *>(eit->second.first);
             embed_is_fp16 = true;
         }
@@ -2199,7 +2290,7 @@ public:
         if (embed_is_fp16) {
             const uint16_t *row = embed_fp16_ptr + size_t(tok_id) * dec_h;
             int j = 0;
-#if defined(CUCKOO_SIMD_AVX2) && defined(__F16C__)
+#if defined(CUCKOO_SIMD_AVX2) && (defined(__F16C__) || defined(_MSC_VER))
             for (; j + 8 <= dec_h; j += 8) {
                 _mm256_storeu_ps(out + j, _mm256_cvtph_ps(_mm_loadu_si128(reinterpret_cast<const __m128i *>(row + j))));
             }
@@ -2274,6 +2365,10 @@ public:
     }
 
     std::string transcribe_chunk(const float *pcm, size_t n_samples, const std::string &lang, const std::string &mode, bool pnc, int max_tokens, int n_threads, double &enc_s, double &dec_s, int &n_toks) const {
+        if (n_samples == 0 || !pcm) {
+            enc_s = 0.0; dec_s = 0.0; n_toks = 0;
+            return "";
+        }
         auto t0 = std::chrono::steady_clock::now();
         // 1. Parallel SIMD Mel Spectrogram
         size_t L = std::max<size_t>(n_samples, 160);
@@ -2294,7 +2389,7 @@ public:
                 float *mt = mel.data() + size_t(t) * 128;
                 for (int m = 0; m < 128; ++m) {
                     float acc = dot_f32_simd(mel_fb + m * 257, pwr, 257);
-                    mt[m] = std::log(acc + kLogZeroGuard);
+                    mt[m] = std::log(std::max(acc, 0.0f) + kLogZeroGuard);
                 }
             }
         });
@@ -2460,12 +2555,12 @@ public:
                     const int h = idx / T3;
                     const int qt_i = idx - h * T3;
                     const float *qh = q.data() + size_t(qt_i) * enc_h + h * enc_hd;
-                    float mx = -1e30f;
+                    float mx = 0.0f;
                     for (int kt = 0; kt < T3; ++kt) {
                         const float *kh = k.data() + size_t(kt) * enc_h + h * enc_hd;
                         float s = dot_f32_simd(qh, kh, enc_hd) * attn_scale;
                         sc[size_t(kt)] = s;
-                        if (s > mx) mx = s;
+                        if (kt == 0 || s > mx) mx = s;
                     }
                     float sm = softmax_exp_sum_simd(sc.data(), T3, mx);
                     float inv = 1.0f / std::max(sm, 1e-12f);
@@ -2648,12 +2743,12 @@ public:
                 for (int h = 0; h < dec_heads; ++h) {
                     int kvh = h / gqa_ratio;
                     const float *qh = dq.data() + h * dec_hd;
-                    float mx = -1e30f;
+                    float mx = 0.0f;
                     for (int t = 0; t < slen; ++t) {
                         const float *kh = sk[li].data() + (size_t(t) * dec_kv_heads + kvh) * dec_hd;
                         float s = dot_f32_simd(qh, kh, dec_hd) * d_scale;
                         sc_buf[size_t(t)] = s;
-                        if (s > mx) mx = s;
+                        if (t == 0 || s > mx) mx = s;
                     }
                     float sm = softmax_exp_sum_simd(sc_buf.data(), slen, mx);
                     float inv = 1.0f / std::max(sm, 1e-12f);
@@ -2676,12 +2771,12 @@ public:
                 for (int h = 0; h < dec_heads; ++h) {
                     float *qh = dq.data() + h * dec_hd;
                     rmsnorm_row(qh, Ly.ca_q_norm, qh, dec_hd, eps);
-                    float mx = -1e30f;
+                    float mx = 0.0f;
                     for (int t = 0; t < T3; ++t) {
                         const float *kh = ck[li].data() + size_t(t) * dec_h + h * dec_hd;
                         float s = dot_f32_simd(qh, kh, dec_hd) * d_scale;
                         csc_buf[size_t(t)] = s;
-                        if (s > mx) mx = s;
+                        if (t == 0 || s > mx) mx = s;
                     }
                     float sm = softmax_exp_sum_simd(csc_buf.data(), T3, mx);
                     float inv = 1.0f / std::max(sm, 1e-12f);
@@ -2715,7 +2810,7 @@ public:
                         const uint16_t *wr = embed_fp16_ptr + size_t(r) * dec_h;
                         int j = 0;
                         float acc = 0.0f;
-#if defined(CUCKOO_SIMD_AVX2) && defined(__F16C__)
+#if defined(CUCKOO_SIMD_AVX2) && (defined(__F16C__) || defined(_MSC_VER))
                         __m256 vacc0 = _mm256_setzero_ps(), vacc1 = _mm256_setzero_ps();
                         for (; j + 16 <= dec_h; j += 16) {
                             __m256 w0 = _mm256_cvtph_ps(_mm_loadu_si128(reinterpret_cast<const __m128i *>(wr + j)));
@@ -2768,6 +2863,7 @@ public:
                 gen.resize(size_t(gl - loop_trim));
                 break;
             }
+            if (int(gen.size()) >= cap || pos >= max_pos - 1) break;
             nxt = step(nxt, pos++, true);
         }
         auto t2 = std::chrono::steady_clock::now();
@@ -2796,7 +2892,7 @@ static int run_self_test() {
     };
     QuantTables qt;
     qt.init(kLut16);
-    const int M = 19, R = 11, C = 256, nb = C >> 6;
+    constexpr int M = 19, R = 11, C = 256, nb = C >> 6;
     std::vector<float> X(size_t(M) * C), bias(R);
     for (size_t i = 0; i < X.size(); ++i) X[i] = 0.75f * std::cos(0.17f * float(i)) + 0.25f * std::sin(0.07f * float(i));
     for (int r = 0; r < R; ++r) bias[r] = 0.05f * float(r - 5);
@@ -2818,9 +2914,9 @@ static int run_self_test() {
     CpuLinearQ q8_lin{true,  R, C, reinterpret_cast<const uint8_t *>(wi8.data()), sc.data(), bias.data()};
 
     std::vector<float> y4(size_t(M) * R), y8(size_t(M) * R), y4_m1(R), y8_m1(R);
-    lin_forward(X.data(), q4_lin, y4.data(), M, qt, 2);
+    lin_forward(X.data(), q4_lin, y4.data(), M, qt, 4);
     lin_forward(X.data(), q8_lin, y8.data(), M, qt, 2);
-    lin_forward(X.data(), q4_lin, y4_m1.data(), 1, qt, 2);
+    lin_forward(X.data(), q4_lin, y4_m1.data(), 1, qt, 4);
     lin_forward(X.data(), q8_lin, y8_m1.data(), 1, qt, 2);
 
     double err_sq4 = 0.0, err_sq8 = 0.0, ref_sq = 0.0;

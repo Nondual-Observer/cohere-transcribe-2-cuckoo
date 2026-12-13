@@ -777,7 +777,7 @@ class TestProductionHardening(unittest.TestCase):
             wav_p = td / "ok.wav"
             wav_p.write_bytes(_make_wav_bytes(np.zeros(3200, dtype=np.float32)))
 
-            # Adversarial SPH inputs: missing keys, 100-deep nested JSON, directory path, OOB TOC offset
+            # Adversarial SPH inputs: missing keys, 100-deep nested JSON, OOB TOC offset, misaligned float32 offset
             deep_json = ("[" * 100 + "]" * 100).encode("utf-8")
             oob_json = json.dumps({
                 "model_family": "cohere-transcribe-2.0",
@@ -785,10 +785,21 @@ class TestProductionHardening(unittest.TestCase):
                 "lut16": [0.0] * 16,
                 "toc": [{"name": "featurizer.fb", "fmt": "raw_fp32", "offset": 99999999, "nbytes": 131584}],
             }).encode("utf-8")
-            for idx, payload in enumerate([b"{}", deep_json, oob_json]):
+            misaligned_json = json.dumps({
+                "model_family": "cohere-transcribe-2.0-nano",
+                "arch": {},
+                "lut16": [0.0] * 16,
+                "toc": [{"name": "featurizer.fb", "fmt": "raw_fp32", "offset": 1, "nbytes": 131584}],
+            }).encode("utf-8")
+            for idx, (payload, extra_pad) in enumerate([
+                (b"{}", b""),
+                (deep_json, b""),
+                (oob_json, b""),
+                (misaligned_json, b"\x00" * 131585),
+            ]):
                 p_bad = td / f"bad_{idx}.sph"
                 hdr_pad = payload + b" " * ((-(16 + len(payload))) & 63)
-                p_bad.write_bytes(SPH3_MAGIC + struct.pack("<II", 3, len(hdr_pad)) + hdr_pad)
+                p_bad.write_bytes(SPH3_MAGIC + struct.pack("<II", 3, len(hdr_pad)) + hdr_pad + extra_pad)
                 rc = subprocess.run([str(bin_p), "--sph", str(p_bad), "--wav", str(wav_p)], capture_output=True, text=True)
                 self.assertEqual(rc.returncode, 1, f"bad_{idx} returned {rc.returncode}: {rc.stderr}")
 
@@ -802,7 +813,7 @@ class TestProductionHardening(unittest.TestCase):
                 rc = subprocess.run(bad_cmd, capture_output=True, text=True)
                 self.assertEqual(rc.returncode, 1)
 
-            # Verify --embed-fmt fp16 converter + C++17 CPU roundtrip + NaN WAV input
+            # Verify --embed-fmt fp16 converter + C++17 CPU roundtrip + NaN WAV + 0-frame empty WAV + 1 Hz WAV guard
             st_p, cfg_p, tok_p = _create_mini_cohere_checkpoint(td)
             sph_f16 = td / "mini_fp16_emb.sph"
             subprocess.run(
@@ -828,6 +839,30 @@ class TestProductionHardening(unittest.TestCase):
                 text=True,
             )
             self.assertEqual(rc_ok.returncode, 0, rc_ok.stderr)
+
+            # 0-frame WAV must return empty transcript cleanly with 0 tokens
+            zero_wav = td / "zero.wav"
+            zero_wav.write_bytes(_make_wav_bytes(np.zeros(0, dtype=np.float32)))
+            zero_json = td / "zero.json"
+            rc_zero = subprocess.run(
+                [str(bin_p), "--sph", str(sph_f16), "--wav", str(zero_wav), "--json", str(zero_json)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(rc_zero.returncode, 0, rc_zero.stderr)
+            zj = json.loads(zero_json.read_text(encoding="utf-8"))
+            self.assertEqual(zj["text"], "")
+            self.assertEqual(zj["tokens"], 0)
+
+            # Malicious 1 Hz WAV must be rejected cleanly (no OOM upsample)
+            bad_1hz_wav = td / "bad_1hz.wav"
+            bad_1hz_wav.write_bytes(_make_custom_riff_wav(np.zeros(16, dtype=np.float32), sr=1, channels=1, fmt_tag=1, bits=16))
+            rc_1hz = subprocess.run(
+                [str(bin_p), "--sph", str(sph_f16), "--wav", str(bad_1hz_wav)],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(rc_1hz.returncode, 1)
 
 
 if __name__ == "__main__":
