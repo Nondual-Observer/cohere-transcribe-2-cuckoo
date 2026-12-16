@@ -6,7 +6,7 @@
 
 > **Author:** Igor M. Zhuk ([ORCID 0009-0003-1670-8388](https://orcid.org/0009-0003-1670-8388)) · **Base models:** [CohereLabs/cohere-transcribe-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (2.15B, Apache-2.0) and [CohereLabs/cohere-transcribe-2.0-nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (456M, Apache-2.0)  
 > **Weights:** [2.15B repo](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) (`cohere_transcribe_2_cuckoo.sph`) and [Nano repo](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo) (`cohere_transcribe_2_nano_cuckoo.sph`)  
-> **Theory (DOT):** [Part I: 2612.00140v1](https://hexagonmath.org/abs/2612.00140v1) · [Part II: 2612.00141v1](https://hexagonmath.org/abs/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643)  
+> **Theory (DOT):** [Part I: 2612.00140v1](https://hexagonmath.org/2612.00140v1) · [Part II: 2612.00141v1](https://hexagonmath.org/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643)  
 > **License:** Cuckoo Non-Commercial Research License v1.0 ([LICENSE](LICENSE)). **No patent license is granted for commercial use.**  
 > **Patent Pending (FIPS, RU):** No. 2026137954, No. 2026137952, No. 2026138012, No. 2026138010, No. 2026138007, No. 2026138397, No. 2026138399.
 
@@ -32,17 +32,17 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 ![Pure CPU Speed on x86_64 AVX2 (EN)](cards/card_cohere_cuckoo_03b_speed_cpu_x86_en.png)
 
-- **Pure CPU Speed on ARM64 NEON with SDOT (8 Cores, CPU Only):** C++17 ARM64 reaches 15.7x real-time on 2.15B (23.8x faster than 16-bit BF16) and 33.1x on Nano (10.9x faster; 12.4x on 1 core).
+- **Pure CPU Speed on ARM64 NEON with SDOT (8 Cores, CPU Only):** C++17 ARM64 reaches 15.7x real-time on 2.15B (**5.26x faster than PyTorch FP32 BLAS**, or 23.8x vs. software-emulated PyTorch BF16) and 33.1x on Nano (**3.77x faster than PyTorch FP32 BLAS**, or 10.9x vs. software BF16; 12.4x on 1 core).
 
 ![Pure CPU Speed on ARM64 NEON (EN)](cards/card_cohere_cuckoo_03c_speed_cpu_arm_en.png)
 
 *Why ARM64 CPU matters and why the gap is so wide: this C++17 ARM64 engine targets GPU-less ARM servers (AWS Graviton, Ampere), edge boards like Raspberry Pi 5, smartphones, and Windows ARM laptops, using Apple M1 Max CPU strictly as an 8-core ARM64 benchmark stand (on Mac, use the MLX Metal GPU engine). ARM64 provides 32 vector registers and a native single-instruction 8-bit dot product (SDOT), whereas PyTorch CPU lacks native BF16 matrix instructions on M1 and falls back to slow software conversion; even forced FP32 BLAS stays 3.77x to 5.26x slower while requiring 6x to 9x more RAM.*
 
-- **Open ASR Leaderboard v1.18.2 (69,884 Clips, 154.6 Hours, 0% Cutoffs):** across all 7 full public splits, data-free 1.15 GB Cuckoo 2.15B matches 16-bit at 4.40% vs. 4.39% (+0.01 pp), while 288 MB Cuckoo Nano lowers 7-split WER by 0.15 pp below published 16-bit Nano (5.07% vs. 5.22%) and beats our explicit English T4 control run on URGENT 2024 (8.70% vs. 8.94%).
+- **Open ASR Leaderboard v1.18.2 (69,884 Clips, 154.6 Hours, 0% Cutoffs):** across all 7 full public splits, on the unweighted 7-split macro-average (author self-reported; not yet independently run on the leaderboard), 1.15 GB Cuckoo 2.15B measures 4.40% vs. 4.39% published 16-bit (+0.01 pp; 21/28 exact on 28-clip 14-lang golden set, 0.61% CER; rare loops: AMI 2, GigaSpeech 8, Monsoon 4), while 288 MB Cuckoo Nano measures 5.07% vs. 5.09%* under our matched `language=en` 16-bit T4 control on URGENT 2024 (8.70% vs. 8.94%, -0.02 pp — parity within noise; official leaderboard 16-bit Nano avg is 5.22% with 9.82% on URGENT 2024; rare loops: GigaSpeech 6, Monsoon 4).
 
 ![Open ASR Leaderboard v1.18.2 Benchmarks: 2.15B & Nano (EN)](cards/card_cohere_cuckoo_04_open_asr_en.png)
 
-- **Conversational and Accented English (425 Recordings, 15,367 Words):** across Monsoon-US, LIVA Accented, and 41-minute CORAAL interviews on Apple M1 Max, Cuckoo 2.15B lowers mean WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops), while Cuckoo Nano holds 7.77% vs. 7.66% and wins CORAAL (8.45% vs. 8.50%). On a 50-clip silence and noise suite without external VAD, Cuckoo 2.15B stays clean on 48 of 50 clips (96%).
+- **Conversational and Accented English (425 Recordings, 15,367 Words):** across Monsoon-US, LIVA Accented, and 41-minute CORAAL interviews on Apple M1 Max, Cuckoo 2.15B lowers mean WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops on this 425-recording set), while Cuckoo Nano holds 7.77% vs. 7.66% and wins CORAAL (8.45% vs. 8.50%). On a 50-clip silence and noise suite without external VAD, Cuckoo 2.15B stays clean on 48 of 50 clips (96%).
 
 ![Conversational and Accented English Benchmarks: 2.15B & Nano (EN)](cards/card_cohere_cuckoo_05_conversational_en.png)
 
@@ -61,7 +61,7 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 | URGENT 2024 Clean (1,000) | n/a | **3.86%** | n/a | 4.21% |
 | VoiceCodeBench (300) | n/a | **6.91%** | n/a | 7.49% |
 
-*Official Hugging Face Open ASR Leaderboard v1.18.2 scoring (`kaldialign` with compound merging, official English normalizer, clean mode on SPGISpeech and verbatim mode elsewhere per Cohere PR #325), greedy decoding (beam = 1), zero ceiling cutoffs across all 142,368 model-clip runs. Official 16-bit 2.15B and 16-bit Nano columns follow Cohere's published Open ASR v1.18 tables; `*` denotes our apples-to-apples Tesla T4 control run of 16-bit Nano with explicit `language=en` on URGENT 2024 (8.94% WER, giving a 5.09% 7-split average vs. 5.07% for Cuckoo Nano). Full metrics live in [`METRICS_CERTIFICATE.json`](verification/METRICS_CERTIFICATE.json).*
+*Official Hugging Face Open ASR Leaderboard v1.18.2 scoring (`kaldialign` with compound merging, official English normalizer, clean mode on SPGISpeech and verbatim mode elsewhere per Cohere PR #325), greedy decoding (beam = 1), zero ceiling cutoffs across all 142,368 model-clip runs. Official 16-bit 2.15B and 16-bit Nano columns follow Cohere's published Open ASR v1.18 tables; `*` denotes our apples-to-apples Tesla T4 control run of 16-bit Nano with explicit `language=en` on URGENT 2024 (8.94% WER, giving a 5.09% 7-split average vs. 5.07% for Cuckoo Nano). Full metrics live in [`benchmarks/self_reported_metrics.json`](verification/benchmarks/self_reported_metrics.json).*
 
 ## Conversational and Multilingual Verification
 
@@ -124,7 +124,7 @@ Supported languages: Arabic (ar), German (de), Greek (el), English (en), Spanish
 - `engine/`: Metal/MLX (`metal_mlx/`), native CUDA C++17 (`cuda_cpp/`), pure C++17 CPU (`cpu_cpp/`), and voice activity detection (`vad.py`) with `CMakeLists.txt`.
 - `converter/`: standalone container builder ([`convert_cohere_transcribe_2_to_sph.py`](converter/convert_cohere_transcribe_2_to_sph.py)) supporting `--preset 2b`, `--preset nano`, and optional `--h64-gptq`.
 - `tests/`: standalone unit and integration test suite (`python3 -m unittest discover -s tests -v`).
-- `cards/`, `docs/`, `verification/`: EN/RU cards, [format specification](docs/SPH_V30_COHERE_SPEC.md), metrics certificate, and integrity verifier.
+- `cards/`, `docs/`, `verification/`: EN/RU cards, [format specification](docs/SPH_V30_COHERE_SPEC.md), self-reported reproducible benchmark logs, and integrity verifier.
 
 ## Citation
 

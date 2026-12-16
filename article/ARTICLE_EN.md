@@ -5,7 +5,7 @@
 **Document:** Main release article for Cohere Transcribe 2.0 Cuckoo (2.15B and Nano 456M data-free spherical builds, encoder connectome forensics, Open ASR Leaderboard v1.18.2 verification, conversational speech evaluation, and GPU/CPU memory and speed benchmarks)  
 **Format Specification:** [SPH_V30_COHERE_SPEC.md](../docs/SPH_V30_COHERE_SPEC.md) · **Русская версия:** [ARTICLE_RU.md](ARTICLE_RU.md)  
 **Repositories:** [GitHub](https://github.com/Nondual-Observer/cohere-transcribe-2-cuckoo) · [Hugging Face 2.15B](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) · [Hugging Face Nano](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo)  
-**Theoretical Foundation (DOT):** *Distinction Observable Theory* ([Part I: 2612.00140v1](https://hexagonmath.org/abs/2612.00140v1) · [Part II: 2612.00141v1](https://hexagonmath.org/abs/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643))  
+**Theoretical Foundation (DOT):** *Distinction Observable Theory* ([Part I: 2612.00140v1](https://hexagonmath.org/2612.00140v1) · [Part II: 2612.00141v1](https://hexagonmath.org/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643))  
 **Russian Patent Applications (FIPS):** No. 2026137954, No. 2026137952, No. 2026138012, No. 2026138010, No. 2026138007, No. 2026138397, No. 2026138399.
 
 ---
@@ -27,7 +27,7 @@ We evaluated all four builds across four practical environments: NVIDIA Tesla T4
 1. **GPU memory and speed gains on both models.** On NVIDIA Tesla T4, native CUDA C++17 reduces peak VRAM 3.48x for 2.15B and 2.42x for Nano while running 3.33x faster for 2.15B and 3.29x faster for Nano against the official 16-bit baseline. On Apple M1 Max GPU, Cuckoo MLX cuts peak GPU memory 3.33x for 2.15B and 3.24x for Nano while running 2.05x and 2.81x faster than 16-bit FP16.
 2. **Pure CPU memory and speed without GPU.** Without GPU or Python, standalone C++17 cuts peak host RAM 3.96x for 2.15B and 4.25x for Nano on Intel Xeon AVX2 while accelerating 2.15B 2.33x to real-time parity (1.00x) and Nano 2.00x (3.80x); on 8-core ARM64 NEON with SDOT, Cuckoo reaches 15.7x on 2.15B and 33.1x on Nano.
 3. **Full Open ASR parity on 2.15B and win on Nano.** Across all 7 public splits of Open ASR Leaderboard v1.18.2 (69,884 clips, zero ceiling cutoffs), data-free Cuckoo 2.15B matches 16-bit at 4.40% vs. 4.39% (+0.01 pp). On the same 7 splits, 288 MB Cuckoo Nano lowers average WER by 0.15 pp below published 16-bit Nano (5.07% vs. 5.22%), and also beats our explicit English Tesla T4 control run of 16-bit Nano on noisy URGENT 2024 (8.70% vs. 8.94%).
-4. **Conversational and accented English.** Across 3 open dialogue and accented corpora (425 recordings, 15,367 words), Cuckoo 2.15B lowers mean WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops), while Cuckoo Nano tracks 16-bit Nano closely (7.77% vs. 7.66%) and wins on CORAAL (8.45% vs. 8.50%).
+4. **Conversational and accented English.** Across 3 open dialogue and accented corpora (425 recordings, 15,367 words), Cuckoo 2.15B lowers mean WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops on this 425-recording set), while Cuckoo Nano tracks 16-bit Nano closely (7.77% vs. 7.66%) and wins on CORAAL (8.45% vs. 8.50%).
 
 ---
 
@@ -195,4 +195,4 @@ This separate ARM64 CPU benchmark represents GPU-less ARM deployments such as cl
 - Srivastav, V. et al. (2025). *Open ASR Leaderboard v1.18.2: Standardized Speech Recognition Evaluation*. Hugging Face (`huggingface/open_asr_leaderboard`).
 - Conneau, A. et al. (2022). *FLEURS: Few-shot Learning Evaluation of Universal Representations of Speech*. IEEE SLT.
 - Kendall, T., & Farrington, C. (2021). *The Corpus of Regional African American Language (CORAAL)*. University of Oregon.
-- Zhuk, I. M. (2026). *Distinction Observable Theory (DOT)*, Parts I and II. Preprints [2612.00140v1](https://hexagonmath.org/abs/2612.00140v1), [2612.00141v1](https://hexagonmath.org/abs/2612.00141v1), DOI: [10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643).
+- Zhuk, I. M. (2026). *Distinction Observable Theory (DOT)*, Parts I and II. Preprints [2612.00140v1](https://hexagonmath.org/2612.00140v1), [2612.00141v1](https://hexagonmath.org/2612.00141v1), DOI: [10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643).

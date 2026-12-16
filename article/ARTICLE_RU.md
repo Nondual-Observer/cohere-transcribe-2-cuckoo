@@ -5,7 +5,7 @@
 **Документ:** Основная статья релиза Cohere Transcribe 2.0 Cuckoo (схема data-free сжатия версий 2.15B и Nano 456M, разбор скрытых каналов энкодера, полные тесты Open ASR Leaderboard v1.18.2, диалоговая речь, память и скорость на GPU и CPU)  
 **Спецификация формата:** [SPH_V30_COHERE_SPEC.md](../docs/SPH_V30_COHERE_SPEC.md) · **English Version:** [ARTICLE_EN.md](ARTICLE_EN.md)  
 **Репозитории:** [GitHub](https://github.com/Nondual-Observer/cohere-transcribe-2-cuckoo) · [Hugging Face 2.15B](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) · [Hugging Face Nano](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo)  
-**Теоретическая база (ТНР):** *Теория Наблюдаемого Различения* ([Том I: 2612.00140v1](https://hexagonmath.org/abs/2612.00140v1) · [Том II: 2612.00141v1](https://hexagonmath.org/abs/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643))  
+**Теоретическая база (ТНР):** *Теория Наблюдаемого Различения* ([Том I: 2612.00140v1](https://hexagonmath.org/2612.00140v1) · [Том II: 2612.00141v1](https://hexagonmath.org/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643))  
 **Патентные заявки РФ (ФИПС):** № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007, № 2026138397, № 2026138399.
 
 ---
@@ -27,7 +27,7 @@
 1. **Экономия памяти и ускорение на GPU для обеих моделей.** На NVIDIA Tesla T4 нативный движок CUDA C++17 сокращает пиковую видеопамять в 3,48 раза для 2.15B и в 2,42 раза для Nano при ускорении в 3,33 и 3,29 раза против официального 16-bit. На Apple M1 Max GPU движок Cuckoo MLX снижает пиковую видеопамять в 3,33 раза для 2.15B и в 3,24 раза для Nano при ускорении в 2,05 и 2,81 раза против 16-bit FP16.
 2. **Память и скорость на чистом CPU без видеокарты.** Без GPU и без Python чистый C++17 сокращает пиковое ОЗУ на Intel Xeon AVX2 в 3,96 раза для 2.15B и в 4,25 раза для Nano, ускоряя 2.15B в 2,33 раза до реального времени (1,00x) и Nano в 2,00 раза (3,80x); на 8-ядерном ARM64 NEON с SDOT скорость достигает 15,7x для 2.15B и 33,1x для Nano.
 3. **Паритет 2.15B и победа Nano на Open ASR.** По всем 7 открытым сплитам Open ASR Leaderboard v1.18.2 без единого обрыва data-free Cuckoo 2.15B идёт вровень с 16-bit: 4,40% против 4,39% (+0,01 п.п.). На тех же 7 сплитах 288 МБ Cuckoo Nano снижает ошибку на 0,15 п.п. ниже опубликованного 16-bit Nano (5,07% против 5,22%) и обгоняет наш контрольный прогон 16-bit Nano с явным `language=en` на шумном URGENT 2024 (8,70% против 8,94%).
-4. **Живая речь и акценты.** На 3 открытых диалоговых корпусах общим объёмом 15 367 слов Cuckoo 2.15B снижает среднюю ошибку на 0,17 п.п. ниже 16-bit (6,67% против 6,84%, ноль петель), а Cuckoo Nano удерживает 7,77% против 7,66% у 16-bit Nano и обходит оригинал на интервью CORAAL (8,45% против 8,50%).
+4. **Живая речь и акценты.** На 3 открытых диалоговых корпусах общим объёмом 15 367 слов Cuckoo 2.15B снижает среднюю ошибку на 0,17 п.п. ниже 16-bit (6,67% против 6,84%, ноль петель на этих 425 записях), а Cuckoo Nano удерживает 7,77% против 7,66% у 16-bit Nano и обходит оригинал на интервью CORAAL (8,45% против 8,50%).
 
 ---
 
@@ -195,4 +195,4 @@ Cuckoo 2.15B снизил среднюю ошибку на 0,17 п.п. отно�
 - Srivastav, V. et al. (2025). *Open ASR Leaderboard v1.18.2: Standardized Speech Recognition Evaluation*. Hugging Face (`huggingface/open_asr_leaderboard`).
 - Conneau, A. et al. (2022). *FLEURS: Few-shot Learning Evaluation of Universal Representations of Speech*. IEEE SLT.
 - Kendall, T., & Farrington, C. (2021). *The Corpus of Regional African American Language (CORAAL)*. University of Oregon.
-- Жук И. М. (2026). *Теория Наблюдаемого Различения (ТНР)*, Тома I и II. Препринты [2612.00140v1](https://hexagonmath.org/abs/2612.00140v1), [2612.00141v1](https://hexagonmath.org/abs/2612.00141v1), DOI: [10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643).
+- Жук И. М. (2026). *Теория Наблюдаемого Различения (ТНР)*, Тома I и II. Препринты [2612.00140v1](https://hexagonmath.org/2612.00140v1), [2612.00141v1](https://hexagonmath.org/2612.00141v1), DOI: [10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643).

@@ -6,7 +6,7 @@
 
 > **Автор:** И. М. Жук ([ORCID 0009-0003-1670-8388](https://orcid.org/0009-0003-1670-8388)) · **Базовые модели:** [CohereLabs/cohere-transcribe-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (2,15 млрд, Apache-2.0) и [CohereLabs/cohere-transcribe-2.0-nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (456 млн, Apache-2.0)  
 > **Веса:** [репозиторий 2.15B](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) (`cohere_transcribe_2_cuckoo.sph`) и [репозиторий Nano](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo) (`cohere_transcribe_2_nano_cuckoo.sph`)  
-> **Теория (ТНР):** [Том I: 2612.00140v1](https://hexagonmath.org/abs/2612.00140v1) · [Том II: 2612.00141v1](https://hexagonmath.org/abs/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643)  
+> **Теория (ТНР):** [Том I: 2612.00140v1](https://hexagonmath.org/2612.00140v1) · [Том II: 2612.00141v1](https://hexagonmath.org/2612.00141v1) · [DOI: 10.5281/zenodo.23481643](https://doi.org/10.5281/zenodo.23481643)  
 > **Лицензия:** Cuckoo Non-Commercial Research License v1.0 ([LICENSE](LICENSE)). **No patent license is granted for commercial use.**  
 > **Патентные заявки РФ (ФИПС):** № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007, № 2026138397, № 2026138399.
 
@@ -32,7 +32,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ![Скорость чистого CPU на x86_64 AVX2 (RU)](cards/card_cohere_cuckoo_03b_speed_cpu_x86_ru.png)
 
-- **Скорость чистого CPU на ARM64 NEON с SDOT (8 ядер, без GPU):** движок C++17 ARM64 достигает 15,7x реального времени на 2.15B (в 23,8 раза быстрее 16-bit BF16) и 33,1x на Nano (в 10,9 раза быстрее; 12,4x на 1 ядре).
+- **Скорость чистого CPU на ARM64 NEON с SDOT (8 ядер, без GPU):** движок C++17 ARM64 достигает 15,7x реального времени на 2.15B (**в 5,26 раза быстрее PyTorch FP32 BLAS**, или в 23,8 раза быстрее программной эмуляции PyTorch BF16) и 33,1x на Nano (**в 3,77 раза быстрее PyTorch FP32 BLAS**, или в 10,9 раза против программного BF16; 12,4x на 1 ядре).
 
 ![Скорость чистого CPU на ARM64 NEON (RU)](cards/card_cohere_cuckoo_03c_speed_cpu_arm_ru.png)
 
@@ -42,7 +42,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ![Бенчмарки Open ASR Leaderboard v1.18.2: 2.15B и Nano (RU)](cards/card_cohere_cuckoo_04_open_asr_ru.png)
 
-- **Живая речь и акценты (425 записей, 15 367 слов):** на Monsoon-US, LIVA Accented и 41-минутных интервью CORAAL на Apple M1 Max версия Cuckoo 2.15B снижает среднюю ошибку на 0,17 п.п. ниже 16-bit (6,67% против 6,84%, ноль петель), а Cuckoo Nano удерживает 7,77% против 7,66% и обходит 16-bit Nano на CORAAL (8,45% против 8,50%). На 50 клипах тишины и шума без внешнего VAD сборка 2.15B остаётся чистой в 48 из 50 случаев (96%).
+- **Живая речь и акценты (425 записей, 15 367 слов):** на Monsoon-US, LIVA Accented и 41-минутных интервью CORAAL на Apple M1 Max версия Cuckoo 2.15B снижает среднюю ошибку на 0,17 п.п. ниже 16-bit (6,67% против 6,84%, ноль петель на этих 425 записях), а Cuckoo Nano удерживает 7,77% против 7,66% и обходит 16-bit Nano на CORAAL (8,45% против 8,50%). На 50 клипах тишины и шума без внешнего VAD сборка 2.15B остаётся чистой в 48 из 50 случаев (96%).
 
 ![Живая речь и акценты: 2.15B и Nano (RU)](cards/card_cohere_cuckoo_05_conversational_ru.png)
 
@@ -61,7 +61,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 | URGENT 2024 Clean (1 000) | н/д | **3,86%** | н/д | 4,21% |
 | VoiceCodeBench (300) | н/д | **6,91%** | н/д | 7,49% |
 
-*Официальный подсчёт Hugging Face Open ASR Leaderboard v1.18.2 (`kaldialign` со склейкой составных слов, штатный английский нормализатор, режим clean на SPGISpeech и verbatim на остальных сплитах по протоколу Cohere PR #325), жадный режим (beam = 1), 0% здоровых обрывов на всех 142 368 прогонах. Колонки 16-bit 2.15B и 16-bit Nano приведены по опубликованным таблицам Open ASR v1.18 от Cohere; знаком `*` отмечен наш контрольный прогон 16-bit Nano на Tesla T4 с явным `language=en` на URGENT 2024 (8,94% WER, среднее по 7 сплитам 5,09% против 5,07% у Cuckoo Nano). Полный протокол в [`METRICS_CERTIFICATE.json`](verification/METRICS_CERTIFICATE.json).*
+*Официальный подсчёт Hugging Face Open ASR Leaderboard v1.18.2 (`kaldialign` со склейкой составных слов, штатный английский нормализатор, режим clean на SPGISpeech и verbatim на остальных сплитах по протоколу Cohere PR #325), жадный режим (beam = 1), 0% здоровых обрывов на всех 142 368 прогонах. Колонки 16-bit 2.15B и 16-bit Nano приведены по опубликованным таблицам Open ASR v1.18 от Cohere; знаком `*` отмечен наш контрольный прогон 16-bit Nano на Tesla T4 с явным `language=en` на URGENT 2024 (8,94% WER, среднее по 7 сплитам 5,09% против 5,07% у Cuckoo Nano). Полный протокол в [`benchmarks/self_reported_metrics.json`](verification/benchmarks/self_reported_metrics.json).*
 
 ## Диалоговые корпуса и проверка на 14 языках
 
@@ -124,7 +124,7 @@ cmake -S . -B /tmp/cohere_build -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp
 - `engine/`: движки Metal/MLX (`metal_mlx/`), нативный CUDA C++17 (`cuda_cpp/`), чистый C++17 CPU (`cpu_cpp/`) и модуль VAD (`vad.py`) со сборкой `CMakeLists.txt`.
 - `converter/`: сборщик контейнера ([`convert_cohere_transcribe_2_to_sph.py`](converter/convert_cohere_transcribe_2_to_sph.py)) с пресетами `--preset 2b`, `--preset nano` и опциональным режимом `--h64-gptq`.
 - `tests/`: автономные модульные и интеграционные тесты (`python3 -m unittest discover -s tests -v`).
-- `cards/`, `docs/`, `verification/`: карточки RU/EN, [спецификация формата](docs/SPH_V30_COHERE_SPEC.md), сертификат метрик и верификатор.
+- `cards/`, `docs/`, `verification/`: карточки RU/EN, [спецификация формата](docs/SPH_V30_COHERE_SPEC.md), воспроизводимые логи бенчмарков автора и верификатор.
 
 ## Цитирование
 
