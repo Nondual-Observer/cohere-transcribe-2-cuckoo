@@ -1,0 +1,33 @@
+{
+  "model_type": "cohere_asr",
+  "architectures": [
+    "CohereAsrForConditionalGeneration"
+  ],
+  "base_model": "CohereLabs/cohere-transcribe-2.0",
+  "library_name": "cuckoo-sph",
+  "format": "cuckoo-sph",
+  "container_magic": "SPH3V30",
+  "format_version": 3,
+  "sph_file": "cohere_transcribe_2_cuckoo.sph",
+  "sph_size_bytes": 1147592631,
+  "sph_sha256": "4a77e1b8c8781c91b4959d402816c40213741624c0a979781b829a0d23163eb4",
+  "companion_nano_sph_file": "cohere_transcribe_2_nano_cuckoo.sph",
+  "companion_nano_sph_size_bytes": 288444919,
+  "quantization": "data_free_fwht64_s63_lut16_u4_g64_3anchors_i8",
+  "encoder_type": "fast_conformer",
+  "encoder_layers": 48,
+  "encoder_hidden_size": 1280,
+  "encoder_ffn_dim": 3840,
+  "encoder_attention_heads": 8,
+  "decoder_type": "gqa_transformer",
+  "decoder_layers": 8,
+  "decoder_hidden_size": 1024,
+  "decoder_ffn_dim": 3072,
+  "decoder_attention_heads": 8,
+  "decoder_key_value_heads": 4,
+  "num_mel_bins": 128,
+  "vocab_size": 16384,
+  "sample_rate_hz": 16000,
+  "license": "Cuckoo Non-Commercial Research License v1.0",
+  "patent_notice": "No patent license is granted for commercial use."
+}

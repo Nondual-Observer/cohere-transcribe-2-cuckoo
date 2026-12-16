@@ -27,7 +27,7 @@ We evaluated all four builds across four practical environments: NVIDIA Tesla T4
 1. **GPU memory and speed gains on both models.** On NVIDIA Tesla T4, native CUDA C++17 reduces peak VRAM 3.48x for 2.15B and 2.42x for Nano while running 3.33x faster for 2.15B and 3.29x faster for Nano against the official 16-bit baseline. On Apple M1 Max GPU, Cuckoo MLX cuts peak GPU memory 3.33x for 2.15B and 3.24x for Nano while running 2.05x and 2.81x faster than 16-bit FP16.
 2. **Pure CPU memory and speed without GPU.** Without GPU or Python, standalone C++17 cuts peak host RAM 3.96x for 2.15B and 4.25x for Nano on Intel Xeon AVX2 while accelerating 2.15B 2.33x to real-time parity (1.00x) and Nano 2.00x (3.80x); on 8-core ARM64 NEON with SDOT, Cuckoo reaches 15.7x on 2.15B and 33.1x on Nano.
 3. **Full Open ASR parity on 2.15B and win on Nano.** Across all 7 public splits of Open ASR Leaderboard v1.18.2 (69,884 clips, zero ceiling cutoffs), data-free Cuckoo 2.15B matches 16-bit at 4.40% vs. 4.39% (+0.01 pp). On the same 7 splits, 288 MB Cuckoo Nano lowers average WER by 0.15 pp below published 16-bit Nano (5.07% vs. 5.22%), and also beats our explicit English Tesla T4 control run of 16-bit Nano on noisy URGENT 2024 (8.70% vs. 8.94%).
-4. **Conversational and accented English.** Across 3 open dialogue and accented corpora (425 recordings, 15,367 words), Cuckoo 2.15B lowers mean WER by 0.17 pp below 16-bit (6.67% vs. 6.84%, zero loops on this 425-recording set), while Cuckoo Nano tracks 16-bit Nano closely (7.77% vs. 7.66%) and wins on CORAAL (8.45% vs. 8.50%).
+4. **Conversational and accented English.** Across 3 open dialogue and accented corpora (425 recordings), Cuckoo 2.15B lowers mean WER by 0.17 pp below 16-bit at 6.67% vs. 6.84% with zero loops on this set, while Cuckoo Nano tracks 16-bit Nano closely (7.77% vs. 7.66%) and wins on CORAAL (8.45% vs. 8.50%).
 
 ---
 
@@ -39,11 +39,13 @@ Each `.sph` file follows the SPH3V30 v3.0 specification ([SPH_V30_COHERE_SPEC.md
 
 *Figure 1a. Architectural specifications of 16-bit, standard 4-bit, and Cuckoo 4-bit SPH 2.15B (1.15 GB, 27% of original weight size).*
 
+The companion Nano 456M variant applies the same self-contained container design with capacity-matched 8-bit protection on pointwise convolutions and its compact 4-layer decoder.
+
 ![Model Specifications: Cohere Transcribe 2.0 Nano (456M)](../cards/card_cohere_cuckoo_01b_specs_nano_en.png)
 
 *Figure 1b. Architectural specifications of 16-bit, standard 4-bit, and Cuckoo 4-bit SPH Nano 456M (288 MB, 32% of original weight size).*
 
-### 2.1 Why Standard 4-Bit Quantization Fails on Cohere Transcribe 2.0
+### 2.1 Quantization Sensitivity of Cohere Transcribe 2.0
 
 A full weight-and-activation scan across all 48 FastConformer encoder layers of Cohere Transcribe 2.0 (1,280 channels) revealed a striking internal structure explaining both its silence-suppression strength and its quantization fragility.
 
@@ -62,14 +64,14 @@ Uniform 4-bit quantization without orthogonal spreading destroys both the extrem
 3. **Exact float64 BatchNorm folding and embedded FP32 DSP.** Every Conformer BatchNorm1d layer is algebraically folded into its preceding depthwise Conv1d kernel in float64 during conversion, eliminating runtime BatchNorm overhead and preventing precision drift. Both the 128-bin Slaney mel filterbank and 400-sample Hann window remain in exact FP32 inside the container.
 4. **Online speech-rate anti-loop guard.** The decoder enforces a dynamic speech-rate ceiling (`2 * encoder_frames + 16`) alongside an n-gram repetition guard to halt runaway loops without truncating legitimate speech.
 
-### 2.3 Why Data-Free Beats Calibrated H64-GPTQ on Open ASR
+### 2.3 Generalization of Data-Free vs. Calibrated H64-GPTQ on Open ASR
 
-Our converter also includes a clean-room Hessian-compensated quantization mode (`--h64-gptq`) that applies Cholesky error compensation inside the rotated FWHT-64 basis using a pure 16-bit calibration stream (116 disjoint validation clips across 14 languages and multi-SNR noise, zero test overlap). Direct ablation on 2.15B (identical 1.15 GB size) exposed a clear domain-generalization trade-off:
+Our converter also includes a clean-room Hessian-compensated quantization mode (H64-GPTQ) that applies Cholesky error compensation inside the rotated FWHT-64 basis using a pure 16-bit calibration stream (116 disjoint validation clips across 14 languages and multi-SNR noise, zero test overlap). Direct ablation on 2.15B (identical 1.15 GB size) exposed a clear domain-generalization trade-off:
 
-- On in-domain 14-language `tests/samples.json` (28 clips, FLEURS domain), `--h64-gptq` raised exact character matches from 21/28 (0.610% CER) to 25/28 (0.098% CER), lowered 3-suite conversational WER from 6.67% to 6.61%, and improved VoiceCodeBench from 6.91% to 6.60%.
-- Across out-of-distribution Open ASR Leaderboard public splits, however, 100% data-free Cuckoo 2.15B outperformed `--h64-gptq` on 4 of 5 tested splits with 1 tie: AMI-Cleaned (6.54% vs. 6.60%), Earnings-22 (4.17% vs. 4.37% on financial calls), URGENT 2024 (6.91% vs. 6.93%), VoxPopuli (1.31% vs. 1.34%), and Monsoon-IN (2.73% tie).
+- On in-domain 14-language `tests/samples.json` (28 clips, FLEURS domain), H64-GPTQ raised exact character matches from 21/28 (0.610% CER) to 25/28 (0.098% CER), lowered 3-suite conversational WER from 6.67% to 6.61%, and improved VoiceCodeBench from 6.91% to 6.60%.
+- Across out-of-distribution Open ASR Leaderboard public splits, however, 100% data-free Cuckoo 2.15B outperformed H64-GPTQ on 4 of 5 tested splits with 1 tie: AMI-Cleaned (6.54% vs. 6.60%), Earnings-22 (4.17% vs. 4.37% on financial calls), URGENT 2024 (6.91% vs. 6.93%), VoxPopuli (1.31% vs. 1.34%), and Monsoon-IN (2.73% tie).
 
-Because zero-data spherical quantization preserves out-of-distribution generalization without inheriting calibration bias, both shipped `.sph` files are 100% data-free, while `--h64-gptq` remains available in the converter for domain-specific custom builds.
+Because zero-data spherical quantization preserves out-of-distribution generalization without inheriting calibration bias, both shipped `.sph` files are 100% data-free, while H64-GPTQ remains available in the converter for domain-specific custom builds.
 
 ---
 
@@ -146,35 +148,35 @@ This separate ARM64 CPU benchmark represents GPU-less ARM deployments such as cl
 
 ### 4.1 GPU Head-to-Head Summary
 
-| Hardware and Engine | Model | File Size | Cold Load | Peak GPU | Speed (x RT) ↑ |
+| Hardware and Engine | Model | File Size, GB | Cold Load, s | Peak GPU, GB | Speed (x RT) ↑ |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| NVIDIA Tesla T4 (Official 16-bit FP16) | 16-bit 2.15B | 4.30 GB | 54.26 s | 4.89 GB | 14.9x |
-| NVIDIA Tesla T4 (CUDA C++17) | **Cuckoo 2.15B** | **1.15 GB** | **1.39 s** | **1.41 GB** | **49.7x** |
-| NVIDIA Tesla T4 (Official 16-bit FP16) | 16-bit Nano | 0.91 GB | 2.56 s | 1.27 GB | 24.7x |
-| NVIDIA Tesla T4 (CUDA C++17) | **Cuckoo Nano** | **0.29 GB** | **2.24 s** | **0.52 GB** | **81.4x** |
-| Apple M1 Max GPU (Official 16-bit FP16) | 16-bit 2.15B | 4.30 GB | 2.02 s | 5.17 GB | 20.8x |
-| Apple M1 Max GPU (Official 16-bit BF16) | 16-bit 2.15B | 4.30 GB | 4.72 s | 5.17 GB | 9.35x |
-| Apple M1 Max GPU (MLX Metal) | **Cuckoo 2.15B** | **1.15 GB** | **0.92 s** | **1.55 GB** | **42.7x** |
-| Apple M1 Max GPU (Official 16-bit FP16) | 16-bit Nano | 0.91 GB | 0.82 s | 1.85 GB | 38.6x |
-| Apple M1 Max GPU (Official 16-bit BF16) | 16-bit Nano | 0.91 GB | 0.79 s | 1.85 GB | 27.0x |
-| Apple M1 Max GPU (MLX Metal) | **Cuckoo Nano** | **0.29 GB** | **0.15 s** | **0.57 GB** | **108.6x** |
+| NVIDIA Tesla T4 (Official 16-bit FP16) | 16-bit 2.15B | 4.30 | 54.26 | 4.89 | 14.9x |
+| NVIDIA Tesla T4 (CUDA C++17) | **Cuckoo 2.15B** | **1.15** | **1.39** | **1.41** | **49.7x** |
+| NVIDIA Tesla T4 (Official 16-bit FP16) | 16-bit Nano | 0.91 | 2.56 | 1.27 | 24.7x |
+| NVIDIA Tesla T4 (CUDA C++17) | **Cuckoo Nano** | **0.29** | **2.24** | **0.52** | **81.4x** |
+| Apple M1 Max GPU (Official 16-bit FP16) | 16-bit 2.15B | 4.30 | 2.02 | 5.17 | 20.8x |
+| Apple M1 Max GPU (Official 16-bit BF16) | 16-bit 2.15B | 4.30 | 4.72 | 5.17 | 9.35x |
+| Apple M1 Max GPU (MLX Metal) | **Cuckoo 2.15B** | **1.15** | **0.92** | **1.55** | **42.7x** |
+| Apple M1 Max GPU (Official 16-bit FP16) | 16-bit Nano | 0.91 | 0.82 | 1.85 | 38.6x |
+| Apple M1 Max GPU (Official 16-bit BF16) | 16-bit Nano | 0.91 | 0.79 | 1.85 | 27.0x |
+| Apple M1 Max GPU (MLX Metal) | **Cuckoo Nano** | **0.29** | **0.15** | **0.57** | **108.6x** |
 
 ### 4.2 Pure CPU Head-to-Head Summary (x86_64 AVX2 and ARM64 NEON)
 
-| Hardware and Engine | Model | File Size | Cold Load | Peak RAM | Speed (x RT) ↑ |
+| Hardware and Engine | Model | File Size, GB | Cold Load, s | Peak RAM, GB | Speed (x RT) ↑ |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| x86_64 AVX2 Xeon 2.0 GHz (Official BF16, 2t) | 16-bit 2.15B | 4.30 GB | 3.09 s | 5.36 GB | 0.43x |
-| x86_64 AVX2 Xeon 2.0 GHz (Pure C++17, 2t) | **Cuckoo 2.15B** | **1.15 GB** | **0.84 s** | **1.35 GB** | **1.00x** |
-| x86_64 AVX2 Xeon 2.0 GHz (Official BF16, 2t) | 16-bit Nano | 0.91 GB | 1.15 s | 1.97 GB | 1.90x |
-| x86_64 AVX2 Xeon 2.0 GHz (Pure C++17, 2t) | **Cuckoo Nano** | **0.29 GB** | **0.22 s** | **0.46 GB** | **3.80x** |
-| x86_64 AVX2 Xeon 2.0 GHz (Official BF16, 1t) | 16-bit Nano | 0.91 GB | 0.91 s | 1.95 GB | 1.91x |
-| x86_64 AVX2 Xeon 2.0 GHz (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.23 s** | **0.46 GB** | **3.59x** |
-| ARM64 NEON on M1 Max CPU (Official BF16, 8t) | 16-bit 2.15B | 4.30 GB | 0.67 s | 5.02 GB | 0.66x |
-| ARM64 NEON on M1 Max CPU (Pure C++17, 8t) | **Cuckoo 2.15B** | **1.15 GB** | **0.57 s** | **1.49 GB** | **15.74x** |
-| ARM64 NEON on M1 Max CPU (Official BF16, 8t) | 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB | 3.05x |
-| ARM64 NEON on M1 Max CPU (Pure C++17, 8t) | **Cuckoo Nano** | **0.29 GB** | **0.13 s** | **0.58 GB** | **33.13x** |
-| ARM64 NEON on M1 Max CPU (Official BF16, 1t) | 16-bit Nano | 0.91 GB | 0.38 s | 1.58 GB | 1.73x |
-| ARM64 NEON on M1 Max CPU (Pure C++17, 1t) | **Cuckoo Nano** | **0.29 GB** | **0.09 s** | **0.59 GB** | **12.38x** |
+| x86_64 AVX2 Xeon 2.0 GHz (Official BF16, 2t) | 16-bit 2.15B | 4.30 | 3.09 | 5.36 | 0.43x |
+| x86_64 AVX2 Xeon 2.0 GHz (Pure C++17, 2t) | **Cuckoo 2.15B** | **1.15** | **0.84** | **1.35** | **1.00x** |
+| x86_64 AVX2 Xeon 2.0 GHz (Official BF16, 2t) | 16-bit Nano | 0.91 | 1.15 | 1.97 | 1.90x |
+| x86_64 AVX2 Xeon 2.0 GHz (Pure C++17, 2t) | **Cuckoo Nano** | **0.29** | **0.22** | **0.46** | **3.80x** |
+| x86_64 AVX2 Xeon 2.0 GHz (Official BF16, 1t) | 16-bit Nano | 0.91 | 0.91 | 1.95 | 1.91x |
+| x86_64 AVX2 Xeon 2.0 GHz (Pure C++17, 1t) | **Cuckoo Nano** | **0.29** | **0.23** | **0.46** | **3.59x** |
+| ARM64 NEON on M1 Max CPU (Official BF16, 8t) | 16-bit 2.15B | 4.30 | 0.67 | 5.02 | 0.66x |
+| ARM64 NEON on M1 Max CPU (Pure C++17, 8t) | **Cuckoo 2.15B** | **1.15** | **0.57** | **1.49** | **15.74x** |
+| ARM64 NEON on M1 Max CPU (Official BF16, 8t) | 16-bit Nano | 0.91 | 0.38 | 1.58 | 3.05x |
+| ARM64 NEON on M1 Max CPU (Pure C++17, 8t) | **Cuckoo Nano** | **0.29** | **0.13** | **0.58** | **33.13x** |
+| ARM64 NEON on M1 Max CPU (Official BF16, 1t) | 16-bit Nano | 0.91 | 0.38 | 1.58 | 1.73x |
+| ARM64 NEON on M1 Max CPU (Pure C++17, 1t) | **Cuckoo Nano** | **0.29** | **0.09** | **0.59** | **12.38x** |
 
 *Note: All official baselines were measured with Hugging Face transformers 5.27+ on the exact same 35.7 s official English clips (71.4 s on T4). By default `from_pretrained` loads checkpoint-native BF16; forcing FP32 on Xeon CPU reaches 1.08x for 2.15B and 3.80x for Nano at 10.72 GB and 3.81 GB RAM, while forcing FP32 on 8-core ARM64 reaches 2.99x for 2.15B (13.56 GB RAM) and 8.79x for Nano (3.51 GB RAM), still 3.77x to 5.26x slower than Cuckoo C++17.*
 
@@ -184,7 +186,7 @@ This separate ARM64 CPU benchmark represents GPU-less ARM deployments such as cl
 
 1. **Language coverage.** Both base models support exactly 14 languages (Arabic, Chinese, Dutch, English, French, German, Greek, Italian, Japanese, Korean, Polish, Portuguese, Spanish, and Vietnamese). Russian is not included in Cohere Transcribe 2.0; for 100-language coverage including Russian, see our companion Whisper-Large-v3 Cuckoo release.
 2. **Long audio, subtitles, and loop guard.** Cohere Transcribe 2.0 uses a 35-second encoder window. Both `run_cohere.py` and `server_cohere.py` cut long recordings at a low-energy pause inside the final 5 seconds of each 35-second window without overlapping text. Exported SRT and VTT subtitles carry segment-level pause timestamps rather than word-level cross-attention alignments. An online repetition guard trims sustained 1-to-8-gram loops on noisy audio and can be turned off via a CLI option when transcribing deliberate verbatim repetitions.
-3. **Transcript mode and cross-backend precision.** Following Cohere PR #325, SPGISpeech expects `--mode clean` (omitting filler words), whereas conversational and verbatim benchmarks expect `--mode verbatim` (default). Using `clean` mode on verbatim conversational audio increases deletions by 1.3 to 2.6 pp even in 16-bit BF16. All three runtimes apply the official deterministic 1e-5 feature-extractor dither before preemphasis; CUDA and Apple Metal MLX evaluate linear projections in 16-bit floating point, whereas the pure-CPU C++17 runtime additionally quantizes per-layer activations to 64-element 8-bit integer blocks for vector dot products, so borderline tokens can differ slightly between CPU and GPU or Metal.
+3. **Transcript mode and cross-backend precision.** Following Cohere PR #325, SPGISpeech expects `clean` transcript mode (omitting filler words), whereas conversational and verbatim benchmarks expect `verbatim` transcript mode (default). Using `clean` mode on verbatim conversational audio increases deletions by 1.3 to 2.6 pp even in 16-bit BF16. All three runtimes apply the official deterministic 1e-5 feature-extractor dither before preemphasis; CUDA and Apple Metal MLX evaluate linear projections in 16-bit floating point, whereas the pure-CPU C++17 runtime additionally quantizes per-layer activations to 64-element 8-bit integer blocks for vector dot products, so borderline tokens can differ slightly between CPU and GPU or Metal.
 4. **Full offline verification.** Every checksum, unit test, converter roundtrip, and scoring formula can be verified locally without GPU via `python3 verification/verify_repo_integrity.py` and `python3 -m unittest discover -s tests -v`.
 
 ---

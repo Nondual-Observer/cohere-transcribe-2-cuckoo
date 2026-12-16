@@ -14,7 +14,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ![Спецификации модели: Cohere Transcribe 2.0 (2.15B)](cards/card_cohere_cuckoo_01_specs_ru.png)
 
-*Старшая модель Cohere Transcribe 2.0 (2.15B) сжимается с 4,30 ГБ в 16-bit BF16 до единого файла 1,15 ГБ (в 3,74 раза компактнее) при защите лишь трёх структурных якорей и без калибровочных данных.*
+Старшая модель Cohere Transcribe 2.0 (2.15B) сжимается с 4,30 ГБ в 16-bit BF16 до единого файла 1,15 ГБ (в 3,74 раза компактнее) при защите лишь трёх структурных якорей и без калибровочных данных, а младшая версия Nano 456M уменьшается с 0,91 ГБ до 288 МБ (в 3,16 раза).
 
 ![Спецификации модели: Cohere Transcribe 2.0 Nano (456M)](cards/card_cohere_cuckoo_01b_specs_nano_ru.png)
 
@@ -81,6 +81,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 | :--- | :--- | ---: | :---: | :--- |
 | `cohere_transcribe_2_cuckoo.sph` | Cohere Transcribe 2.0 (2.15B) | 1,15 ГБ (1 147 592 631 байт) | 3,74x | `4a77e1b8c8781c91b4959d402816c40213741624c0a979781b829a0d23163eb4` |
 | `cohere_transcribe_2_nano_cuckoo.sph` | Cohere Transcribe 2.0 Nano (456M) | 288 МБ (288 444 919 байт) | 3,16x | `fae08400c04b28dc55c6a8328d4cb53c324d7aed1b947282cb59b6fb2fc528d1` |
+| `config.json` | Метаданные Hugging Face и паспорт архитектуры | 1,1 КБ | н/д | см. `SHA256SUMS.txt` |
 
 ## Движки и быстрый старт
 
@@ -89,9 +90,10 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 - **Чистый CPU (C++17, без GPU):** без Python, сборка через CMake для x86_64 (AVX2) и ARM64 (NEON), число потоков задаётся ключом `-t`.
 
 ```bash
-# 1. Скачать контейнеры весов с Hugging Face (2.15B и/или Nano 456M)
+# 1. Скачать контейнеры весов и конфиг с Hugging Face (2.15B и/или Nano 456M)
 huggingface-cli download Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo \
-  cohere_transcribe_2_cuckoo.sph cohere_transcribe_2_nano_cuckoo.sph --local-dir .
+  cohere_transcribe_2_cuckoo.sph cohere_transcribe_2_nano_cuckoo.sph config.json --local-dir .
+# (Отдельная карточка Nano: huggingface-cli download Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo cohere_transcribe_2_nano_cuckoo.sph config.json --local-dir .)
 
 # 2. Автономная проверка целостности и модульных тестов (0 GPU)
 python3 verification/verify_repo_integrity.py

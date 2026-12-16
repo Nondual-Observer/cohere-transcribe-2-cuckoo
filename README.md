@@ -14,7 +14,7 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 
 ![Model Specifications: Cohere Transcribe 2.0 (2.15B)](cards/card_cohere_cuckoo_01_specs_en.png)
 
-*Cohere Transcribe 2.0 (2.15B) drops from 4.30 GB in 16-bit BF16 to a single 1.15 GB standalone `.sph` file (3.74x smaller) with only three structural 8-bit anchors and zero calibration data.*
+Cohere Transcribe 2.0 (2.15B) drops from 4.30 GB in 16-bit BF16 to a single 1.15 GB standalone `.sph` file (3.74x smaller) with only three structural 8-bit anchors and zero calibration data, while the companion Nano 456M build shrinks from 0.91 GB to 288 MB (3.16x smaller).
 
 ![Model Specifications: Cohere Transcribe 2.0 Nano (456M)](cards/card_cohere_cuckoo_01b_specs_nano_en.png)
 
@@ -81,6 +81,7 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 | :--- | :--- | ---: | :---: | :--- |
 | `cohere_transcribe_2_cuckoo.sph` | Cohere Transcribe 2.0 (2.15B) | 1.15 GB (1,147,592,631 bytes) | 3.74x | `4a77e1b8c8781c91b4959d402816c40213741624c0a979781b829a0d23163eb4` |
 | `cohere_transcribe_2_nano_cuckoo.sph` | Cohere Transcribe 2.0 Nano (456M) | 288 MB (288,444,919 bytes) | 3.16x | `fae08400c04b28dc55c6a8328d4cb53c324d7aed1b947282cb59b6fb2fc528d1` |
+| `config.json` | Hugging Face metadata & architecture descriptor | 1.1 KB | n/a | see `SHA256SUMS.txt` |
 
 ## Engines and Quickstart
 
@@ -89,9 +90,10 @@ Cohere Transcribe 2.0 Cuckoo packs both Cohere Transcribe 2.0 (2.15B parameters,
 - **Pure CPU (C++17, zero GPU):** zero Python required, build via CMake for x86_64 (AVX2) and ARM64 (NEON), thread count `-t`.
 
 ```bash
-# 1. Download weight containers from Hugging Face (2.15B and/or Nano 456M)
+# 1. Download weight containers and config from Hugging Face (2.15B and/or Nano 456M)
 huggingface-cli download Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo \
-  cohere_transcribe_2_cuckoo.sph cohere_transcribe_2_nano_cuckoo.sph --local-dir .
+  cohere_transcribe_2_cuckoo.sph cohere_transcribe_2_nano_cuckoo.sph config.json --local-dir .
+# (Nano-only repository: huggingface-cli download Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo cohere_transcribe_2_nano_cuckoo.sph config.json --local-dir .)
 
 # 2. Offline integrity and unit test check (0 GPU)
 python3 verification/verify_repo_integrity.py

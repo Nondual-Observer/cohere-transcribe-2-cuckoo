@@ -1,6 +1,6 @@
 {
   "schema": "cuckoo_sha256_manifest_v1",
-  "file_count": 43,
+  "file_count": 46,
   "files": {
     ".gitignore": {
       "sha256": "865300b5d46713ba3b3c876bf88d95faae5c1ed0f2934d24bcab1c7cc7f73c8f",
@@ -27,24 +27,24 @@
       "size_bytes": 1022
     },
     "README.md": {
-      "sha256": "5df314e911890041eb186ba0f4138292ed687ee5ba37f276dc0449ff3e26631b",
-      "size_bytes": 14687
+      "sha256": "c4f35e481e37e99b8198850f1a7d7b772551faec34df38ed76d267744c19f75b",
+      "size_bytes": 15066
     },
     "README_RU.md": {
-      "sha256": "0c8395f747f053d1b37ee9089104e40531e5a508d868cf08ceba1bcd9282b4d4",
-      "size_bytes": 18877
+      "sha256": "16dbd13f6639f38f49b7df5a44d212a2e744602baf317b7213387d6948de9dd1",
+      "size_bytes": 19341
     },
     "THIRD_PARTY_LICENSES/APACHE-2.0-UPSTREAM.txt": {
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
       "size_bytes": 11358
     },
     "article/ARTICLE_EN.md": {
-      "sha256": "031c4dc50c8318379b67d7973d578b22dbb7ccafc906e84269e3e05dd6c8300b",
-      "size_bytes": 23954
+      "sha256": "92a6414eed21d178da096b24ee9e46dbc435e7faf1daa2b999942d766918a8ec",
+      "size_bytes": 23958
     },
     "article/ARTICLE_RU.md": {
-      "sha256": "9c2d16f17ddfa2e154f026958a1423f264d368358c795a0e7b1b4f296925cf4a",
-      "size_bytes": 34192
+      "sha256": "d4ff016e06b20d78d724e66cef0891c282142f72d3d86d9c56a1d4b5d056b4a5",
+      "size_bytes": 34199
     },
     "cards/card_cohere_cuckoo_01_specs_en.png": {
       "sha256": "4f6766f42ad4dec41939407cb4c3a2a944d327c73a8a726bbf8872e069a59033",
@@ -109,6 +109,10 @@
     "cards/card_cohere_cuckoo_05_conversational_ru.png": {
       "sha256": "a0ea675fbfa47193dfe53697f8f7d17efea32777400562b9663e418b09fc98c6",
       "size_bytes": 74523
+    },
+    "config.json": {
+      "sha256": "240df0e84b0f90d39562f929a2d7df2df02d04a8dca8d394b0504fb0697fa261",
+      "size_bytes": 1145
     },
     "converter/convert_cohere_transcribe_2_to_sph.py": {
       "sha256": "26c9e0ef8a6cc609c19cb21122d27728d19b28d75b1ff2b5974e0fa366be9f2a",
