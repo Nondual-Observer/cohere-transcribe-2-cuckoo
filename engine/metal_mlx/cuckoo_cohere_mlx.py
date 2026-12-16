@@ -817,7 +817,7 @@ class CuckooCohereMLX:
             rows.append(w_orig)
         return mx.array(np.stack(rows, axis=0).astype(np.float16), dtype=mx.float16)
 
-    def extract_mel_np(self, wav: np.ndarray, dither: float = 0.0) -> np.ndarray:
+    def extract_mel_np(self, wav: np.ndarray, dither: float = 1e-5) -> np.ndarray:
         """Exact CohereAsrFeatureExtractor log-mel spectrogram [T, 128] float32."""
         x = np.nan_to_num(wav.astype(np.float32, copy=True).reshape(-1), nan=0.0, posinf=0.0, neginf=0.0)
         L = x.shape[0]
@@ -1001,7 +1001,8 @@ class CuckooCohereMLX:
         mode: str = "verbatim",
         pnc: bool = True,
         max_new_tokens: int = 512,
-        dither: float = 0.0,
+        dither: float = 1e-5,
+        anti_loop: bool = True,
     ) -> dict[str, Any]:
         if int(max_new_tokens) < 1:
             raise ValueError(f"max_new_tokens must be >= 1, got {max_new_tokens}")
@@ -1036,22 +1037,23 @@ class CuckooCohereMLX:
             while nxt != eos_id and len(gen) < dyn_cap:
                 gen.append(nxt)
                 loop_trim = 0
-                gl = len(gen)
-                for p in range(1, 9):
-                    need = 12 if p == 1 else (10 if p == 2 else 6)
-                    if gl >= p * need:
-                        pat = gen[gl - p : gl]
-                        ok = True
-                        for k in range(2, need + 1):
-                            if gen[gl - k * p : gl - (k - 1) * p] != pat:
-                                ok = False
+                if anti_loop:
+                    gl = len(gen)
+                    for p in range(1, 9):
+                        need = 12 if p == 1 else (10 if p == 2 else 6)
+                        if gl >= p * need:
+                            pat = gen[gl - p : gl]
+                            ok = True
+                            for k in range(2, need + 1):
+                                if gen[gl - k * p : gl - (k - 1) * p] != pat:
+                                    ok = False
+                                    break
+                            if ok:
+                                loop_trim = p * (need - 1)
                                 break
-                        if ok:
-                            loop_trim = p * (need - 1)
-                            break
-                if loop_trim > 0:
-                    del gen[-loop_trim:]
-                    break
+                    if loop_trim > 0:
+                        del gen[-loop_trim:]
+                        break
                 if len(gen) >= dyn_cap:
                     break
                 logits = self._decode_step([nxt], pos, sk_cache, sv_cache, cks, cvs)
@@ -1076,7 +1078,8 @@ class CuckooCohereMLX:
         mode: str = "verbatim",
         pnc: bool = True,
         max_new_tokens: int = 512,
-        dither: float = 0.0,
+        dither: float = 1e-5,
+        anti_loop: bool = True,
     ) -> dict[str, Any]:
         wav = load_audio_mono_16k_np(audio)
         chunks = split_audio_cohere_energy(wav, max_clip_s=self.max_clip_s, overlap_s=self.overlap_s)
@@ -1084,7 +1087,7 @@ class CuckooCohereMLX:
         enc_s = dec_s = 0.0
         tot_toks = 0
         for ch in chunks:
-            r = self.transcribe_chunk(ch, language=language, mode=mode, pnc=pnc, max_new_tokens=max_new_tokens, dither=dither)
+            r = self.transcribe_chunk(ch, language=language, mode=mode, pnc=pnc, max_new_tokens=max_new_tokens, dither=dither, anti_loop=anti_loop)
             if r["text"]:
                 texts.append(r["text"])
             enc_s += r["enc_s"]
@@ -1112,10 +1115,12 @@ def main() -> None:
     ap.add_argument("--lang", default="en")
     ap.add_argument("--mode", choices=["clean", "verbatim"], default="verbatim")
     ap.add_argument("--max-tokens", type=int, default=512)
+    ap.add_argument("--dither", type=float, default=1e-5)
+    ap.add_argument("--no-anti-loop", action="store_true")
     args = ap.parse_args()
 
     model = CuckooCohereMLX(args.sph)
-    res = model.transcribe(args.audio, language=args.lang, mode=args.mode, max_new_tokens=args.max_tokens)
+    res = model.transcribe(args.audio, language=args.lang, mode=args.mode, max_new_tokens=args.max_tokens, dither=args.dither, anti_loop=(not args.no_anti_loop))
     print(f"[LOAD {model.load_s:.2f}s | ENC {res['enc_s']*1000:.1f}ms | DEC {res['dec_s']*1000:.1f}ms | {res['rtfx']:.1f}x RT]")
     print(res["text"])
 

@@ -63,7 +63,8 @@ H64_NP = make_h64_np()
 
 def quantize_u4_s63_g64(w_f32: np.ndarray, als_iters: int = 0) -> tuple[bytes, bytes]:
     R, C = w_f32.shape
-    assert (C % 64) == 0, f"Expected C % 64 == 0, got {w_f32.shape}"
+    if (C % 64) != 0:
+        raise ValueError(f"Expected C % 64 == 0, got {w_f32.shape}")
     w_rot = w_f32.astype(np.float32, copy=False).reshape(-1, 64) @ H64_NP
     amax = np.maximum(np.max(np.abs(w_rot), axis=1, keepdims=True), 1e-8)
     if als_iters > 0:
@@ -102,7 +103,8 @@ def quantize_u4_s63_g64(w_f32: np.ndarray, als_iters: int = 0) -> tuple[bytes, b
 
 def quantize_i8_g64(w_f32: np.ndarray) -> tuple[bytes, bytes]:
     R, C = w_f32.shape
-    assert (C % 64) == 0, f"Expected C % 64 == 0, got {w_f32.shape}"
+    if (C % 64) != 0:
+        raise ValueError(f"Expected C % 64 == 0, got {w_f32.shape}")
     w_rot = w_f32.astype(np.float32, copy=False).reshape(-1, 64) @ H64_NP
     amax = np.maximum(np.max(np.abs(w_rot), axis=1, keepdims=True), 1e-8)
     sc_f16 = amax.astype(np.float16)
@@ -221,7 +223,8 @@ def quantize_u4_s63_g64_gptq(
     Returns `(wb, sb, w_orig_hat_f32, hessian_gain_db, rho_bloat)`.
     """
     r_dim, c_dim = w_f32.shape
-    assert (c_dim % 64) == 0, f"Expected C % 64 == 0, got {w_f32.shape}"
+    if (c_dim % 64) != 0:
+        raise ValueError(f"Expected C % 64 == 0, got {w_f32.shape}")
     n_grp = c_dim // 64
     if chol_pack is None:
         wb, sb = quantize_u4_s63_g64(w_f32, als_iters=als_iters)
@@ -540,6 +543,22 @@ def _load_or_build_gptq_calibration(
         print(f"[CALIB CACHE] Loaded {len(out)} clips ({sum(len(w) for _, w, _ in out)/16000/60:.1f} min) from {cache_p}", flush=True)
         return out
 
+    if calib_dir:
+        import sys
+        cdir = Path(calib_dir)
+        sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+        from engine.vad import decode_audio_16k
+        out_local: list[tuple[str, np.ndarray, str]] = []
+        for wp in sorted(cdir.glob("*.wav")):
+            arr16 = np.ascontiguousarray(decode_audio_16k(wp)[: 18 * 16000], dtype=np.float32)
+            txt_p = wp.with_suffix(".txt")
+            txt = txt_p.read_text(encoding="utf-8").strip() if txt_p.exists() else ""
+            out_local.append(("en", arr16, txt))
+        if not out_local:
+            raise ValueError(f"No .wav files found in --gptq-calib-dir {cdir}")
+        print(f"[CALIB LOCAL] Loaded {len(out_local)} wav clips from {cdir}", flush=True)
+        return out_local
+
     import soundfile as sf
     from scipy.signal import resample_poly
 
@@ -550,19 +569,6 @@ def _load_or_build_gptq_calibration(
             g = math.gcd(16000, int(sr))
             arr = resample_poly(arr, 16000 // g, int(sr) // g).astype(np.float32)
         return np.ascontiguousarray(arr[: 18 * 16000], dtype=np.float32)
-
-    if calib_dir:
-        cdir = Path(calib_dir)
-        out_local: list[tuple[str, np.ndarray, str]] = []
-        for wp in sorted(cdir.glob("*.wav")):
-            arr, sr = sf.read(str(wp), dtype="float32")
-            txt_p = wp.with_suffix(".txt")
-            txt = txt_p.read_text(encoding="utf-8").strip() if txt_p.exists() else ""
-            out_local.append(("en", _to_16k(arr, sr), txt))
-        if not out_local:
-            raise ValueError(f"No .wav files found in --gptq-calib-dir {cdir}")
-        print(f"[CALIB LOCAL] Loaded {len(out_local)} wav clips from {cdir}", flush=True)
-        return out_local
 
     from datasets import Audio, load_dataset
 

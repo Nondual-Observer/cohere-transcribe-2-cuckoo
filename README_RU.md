@@ -61,7 +61,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 | URGENT 2024 Clean (1 000) | н/д | **3,86%** | н/д | 4,21% |
 | VoiceCodeBench (300) | н/д | **6,91%** | н/д | 7,49% |
 
-*Официальный подсчёт Hugging Face Open ASR Leaderboard v1.18.2 (`kaldialign` со склейкой составных слов, штатный английский нормализатор, режим clean на SPGISpeech и verbatim на остальных сплитах по протоколу Cohere PR #325), жадный режим (beam = 1), 0% здоровых обрывов на всех 142 368 прогонах. Колонки 16-bit 2.15B и 16-bit Nano приведены по опубликованным таблицам Open ASR v1.18 от Cohere; знаком `*` отмечен наш контрольный прогон 16-bit Nano на Tesla T4 с явным `language=en` на URGENT 2024 (8,94% WER, среднее по 7 сплитам 5,09% против 5,07% у Cuckoo Nano). Полный протокол в [`benchmarks/self_reported_metrics.json`](verification/benchmarks/self_reported_metrics.json).*
+*Официальный подсчёт Hugging Face Open ASR Leaderboard v1.18.2 (`kaldialign` со склейкой составных слов, штатный английский нормализатор, режим clean на SPGISpeech и verbatim на остальных сплитах по протоколу Cohere PR #325), жадный режим (beam = 1), 0% здоровых обрывов на всех 142 368 прогонах. Колонки 16-bit 2.15B и 16-bit Nano приведены по опубликованным таблицам Open ASR v1.18 от Cohere; знаком `*` отмечен наш контрольный прогон 16-bit Nano на Tesla T4 с явным `language=en` на URGENT 2024 (8,94% WER, среднее по 7 сплитам 5,09% против 5,07% у Cuckoo Nano). Полный протокол в [`benchmarks/self_reported_metrics.json`](verification/self_reported_metrics.json).*
 
 ## Диалоговые корпуса и проверка на 14 языках
 

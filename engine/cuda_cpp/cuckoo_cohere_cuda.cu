@@ -23,8 +23,10 @@
 #include <cstring>
 #include <fstream>
 #include <limits>
+#include <locale>
 #include <map>
 #include <mutex>
+#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -36,6 +38,7 @@ static constexpr int kSampleRate = 16000;
 static constexpr int kNfft = 512;
 [[maybe_unused]] static constexpr int kWinLen = 400;
 static constexpr int kHopLen = 160;
+static constexpr float kDefaultDither = 1e-5f;
 static constexpr float kPreemphasis = 0.97f;
 static constexpr float kLogZeroGuard = 5.960464477539063e-8f; // 2^-24
 static constexpr float kMelNormEps = 1e-5f;
@@ -233,11 +236,29 @@ public:
             p += 4; out.type = JsonVal::J_NULL; return true;
         }
         if (c == '-' || (c >= '0' && c <= '9')) {
-            char *endptr = nullptr;
-            std::string tmp(s + p, std::min<size_t>(64, n - p));
-            out.num = std::strtod(tmp.c_str(), &endptr);
-            if (endptr == tmp.c_str()) return false;
-            p += size_t(endptr - tmp.c_str());
+            size_t q = p;
+            if (s[q] == '-') { ++q; if (q >= n || s[q] < '0' || s[q] > '9') return false; }
+            while (q < n && s[q] >= '0' && s[q] <= '9') ++q;
+            if (q < n && s[q] == '.') {
+                ++q;
+                size_t fs = q;
+                while (q < n && s[q] >= '0' && s[q] <= '9') ++q;
+                if (q == fs) return false;
+            }
+            if (q < n && (s[q] == 'e' || s[q] == 'E')) {
+                ++q;
+                if (q < n && (s[q] == '+' || s[q] == '-')) ++q;
+                size_t es = q;
+                while (q < n && s[q] >= '0' && s[q] <= '9') ++q;
+                if (q == es) return false;
+            }
+            std::string tmp(s + p, q - p);
+            std::istringstream iss(tmp);
+            iss.imbue(std::locale::classic());
+            double val = 0.0;
+            if (!(iss >> val) || !iss.eof() || !std::isfinite(val)) return false;
+            p = q;
+            out.num = val;
             out.type = JsonVal::J_NUM;
             return true;
         }
@@ -497,16 +518,39 @@ static std::vector<std::pair<size_t, size_t>> split_audio_cohere_energy(const fl
     return spans;
 }
 
+static inline void apply_deterministic_dither(float *wav, size_t L, float dither) {
+    if (!(dither > 0.0f) || L == 0) return;
+    uint64_t st = uint64_t(L) ^ 0x9E3779B97F4A7C15ULL;
+    auto next_u01 = [&]() -> double {
+        st += 0x9E3779B97F4A7C15ULL;
+        uint64_t z = st;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        z = z ^ (z >> 31);
+        return (double(z >> 11) + 0.5) * (1.0 / 9007199254740992.0);
+    };
+    for (size_t i = 0; i < L; i += 2) {
+        double u1 = std::max(next_u01(), 1e-15);
+        double u2 = next_u01();
+        double r  = std::sqrt(-2.0 * std::log(u1));
+        double th = 6.28318530717958647692 * u2;
+        wav[i] += dither * float(r * std::cos(th));
+        if (i + 1 < L) wav[i + 1] += dither * float(r * std::sin(th));
+    }
+}
+
 static int extract_mel_cohere_f16(
     const float *pcm,
     size_t n_samples,
     const float *win512,
     const float *mel_fb, // [128, 257]
-    std::vector<half> &out_mel_f16
+    std::vector<half> &out_mel_f16,
+    float dither = kDefaultDither
 ) {
     size_t L = std::max<size_t>(n_samples, 160);
     std::vector<float> x(L, 0.0f);
     for (size_t i = 0; i < n_samples; ++i) x[i] = std::isfinite(pcm[i]) ? pcm[i] : 0.0f;
+    apply_deterministic_dither(x.data(), L, dither);
     // Preemphasis 0.97 (in reverse so in-place!)
     for (size_t i = L - 1; i >= 1; --i) {
         x[i] = x[i] - kPreemphasis * x[i - 1];
@@ -517,7 +561,7 @@ static int extract_mel_cohere_f16(
 
     int n_stft = int((xp.size() - kNfft) / kHopLen + 1);
     int T = std::max(1, std::min(n_stft, int(L / kHopLen)));
-    if (T > kMaxMelFrames) T = kMaxMelFrames;
+    if (T > kMaxMelFrames) return -1;
 
     std::vector<float> mel(size_t(T) * 128, 0.0f);
     float re[512], im[512], pwr[257];
@@ -2058,13 +2102,20 @@ public:
         auto t0 = std::chrono::steady_clock::now();
         std::vector<half> h_mel;
         int T = extract_mel_cohere_f16(pcm, n_samples, h_win512.data(), h_mel_fb.data(), h_mel);
+        if (T <= 0) {
+            err = "Chunk exceeds kMaxMelFrames (3600 frames / 36s); pass through transcribe_pcm_json chunker";
+            return false;
+        }
         CHECK_CUDA(cudaMemcpyAsync(d_mel, h_mel.data(), h_mel.size() * sizeof(half), cudaMemcpyHostToDevice, stream), err);
 
         // 1. Conv2d Subsampler (8x time & freq)
         int T1 = (T - 1) / 2 + 1;
         int T2 = (T1 - 1) / 2 + 1;
         int T3 = (T2 - 1) / 2 + 1;
-        if (T3 > kMaxEncFrames) T3 = kMaxEncFrames;
+        if (T3 > kMaxEncFrames) {
+            err = "Subsampled encoder frames exceed kMaxEncFrames (512)";
+            return false;
+        }
         {
             int64_t tot0 = 256LL * T1 * 64;
             conv2d_in1_k3s2_silu_kernel<<<int((tot0 + 255) / 256), 256, 0, stream>>>(d_mel, d_pre_w[0], d_pre_b[0], d_sub_a, T, 128, T1, 64);

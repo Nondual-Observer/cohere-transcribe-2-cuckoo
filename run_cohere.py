@@ -23,6 +23,7 @@ import importlib.util
 import json
 import os
 import platform
+import shutil
 import struct
 import subprocess
 import sys
@@ -79,15 +80,33 @@ def _find_cpu_bin(explicit_bin: str | None = None) -> Path | None:
     return None
 
 
+def _has_nvidia_gpu() -> bool:
+    if shutil.which("nvidia-smi") is None:
+        return False
+    try:
+        return subprocess.run(
+            ["nvidia-smi", "-L"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+            check=False,
+        ).returncode == 0
+    except Exception:
+        return False
+
+
 def detect_best_backend() -> str:
     if sys.platform == "darwin" and platform.machine() == "arm64":
         if importlib.util.find_spec("mlx") is not None:
             return "mlx"
-    if _find_cuda_lib() is not None or _find_cuda_bin() is not None:
+    has_gpu = _has_nvidia_gpu()
+    if has_gpu and (_find_cuda_lib() is not None or _find_cuda_bin() is not None):
         return "cuda"
     if _find_cpu_bin() is not None:
         return "cpu"
-    return "mlx" if importlib.util.find_spec("mlx") is not None else "cuda"
+    if importlib.util.find_spec("mlx") is not None:
+        return "mlx"
+    return "cuda" if has_gpu else "cpu"
 
 
 def resolve_sph_path(sph_arg: str | None) -> Path:
@@ -159,6 +178,8 @@ class CuckooCohereCPU:
         mode: str = "verbatim",
         pnc: bool = True,
         max_new_tokens: int = 512,
+        dither: float = 1e-5,
+        anti_loop: bool = True,
     ) -> dict[str, Any]:
         if mode not in ("clean", "verbatim"):
             raise ValueError(f"Unsupported mode {mode!r}; expected 'clean' or 'verbatim'")
@@ -180,10 +201,13 @@ class CuckooCohereCPU:
                 "--mode", mode,
                 "--max-tokens", str(int(max_new_tokens)),
                 "--threads", str(int(self.threads)),
+                "--dither", f"{float(dither):.8g}",
                 "--json", str(json_p),
             ]
             if not pnc:
                 cmd.append("--no-pnc")
+            if not anti_loop:
+                cmd.append("--no-anti-loop")
             proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
             if proc.returncode != 0 or not json_p.exists():
                 raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or f"cuckoo_cohere failed (rc={proc.returncode})")

@@ -153,13 +153,13 @@ def main() -> int:
             except py_compile.PyCompileError as exc:
                 fails.append(f"Syntax error in {pyf.relative_to(ROOT)}: {exc}")
 
-    cert_p = ROOT / "verification" / "METRICS_CERTIFICATE.json"
+    cert_p = ROOT / "verification" / "self_reported_metrics.json"
     if not cert_p.exists():
-        fails.append("Missing verification/METRICS_CERTIFICATE.json")
+        fails.append("Missing verification/self_reported_metrics.json")
     else:
         cert = json.loads(cert_p.read_text(encoding="utf-8"))
         if not cert.get("artifact", {}).get("sha256"):
-            fails.append("METRICS_CERTIFICATE.json missing artifact.sha256")
+            fails.append("self_reported_metrics.json missing artifact.sha256")
 
     if fails:
         for f in fails:

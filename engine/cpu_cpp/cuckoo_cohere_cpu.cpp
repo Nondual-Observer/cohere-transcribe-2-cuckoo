@@ -29,8 +29,11 @@
 #include <exception>
 #include <fstream>
 #include <functional>
+#include <clocale>
 #include <limits>
+#include <locale>
 #include <mutex>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -51,6 +54,7 @@
 namespace cuckoo_cpu {
 
 static constexpr int kSampleRate = 16000;
+static constexpr float kDefaultDither = 1e-5f;
 static constexpr float kPreemphasis = 0.97f;
 static constexpr float kLogZeroGuard = 5.960464477539063e-8f;
 static constexpr float kMelNormEps = 1e-5f;
@@ -174,11 +178,28 @@ public:
         if (c == 'f' && p + 5 <= n && std::memcmp(s + p, "false", 5) == 0) { p += 5; out.type = JsonVal::J_BOOL; out.b = false; return true; }
         if (c == 'n' && p + 4 <= n && std::memcmp(s + p, "null", 4) == 0) { p += 4; out.type = JsonVal::J_NULL; return true; }
         if (c == '-' || (c >= '0' && c <= '9')) {
-            char *ep = nullptr;
-            std::string tmp(s + p, std::min<size_t>(64, n - p));
-            out.num = std::strtod(tmp.c_str(), &ep);
-            if (ep == tmp.c_str()) return false;
-            p += size_t(ep - tmp.c_str()); out.type = JsonVal::J_NUM; return true;
+            size_t q = p;
+            if (s[q] == '-') { ++q; if (q >= n || s[q] < '0' || s[q] > '9') return false; }
+            while (q < n && s[q] >= '0' && s[q] <= '9') ++q;
+            if (q < n && s[q] == '.') {
+                ++q;
+                size_t fs = q;
+                while (q < n && s[q] >= '0' && s[q] <= '9') ++q;
+                if (q == fs) return false;
+            }
+            if (q < n && (s[q] == 'e' || s[q] == 'E')) {
+                ++q;
+                if (q < n && (s[q] == '+' || s[q] == '-')) ++q;
+                size_t es = q;
+                while (q < n && s[q] >= '0' && s[q] <= '9') ++q;
+                if (q == es) return false;
+            }
+            std::string tmp(s + p, q - p);
+            std::istringstream iss(tmp);
+            iss.imbue(std::locale::classic());
+            double val = 0.0;
+            if (!(iss >> val) || !iss.eof() || !std::isfinite(val)) return false;
+            p = q; out.num = val; out.type = JsonVal::J_NUM; return true;
         }
         return false;
     }
@@ -2364,16 +2385,38 @@ public:
         for (; i < n; ++i) dst[i] += scale * src[i];
     }
 
-    std::string transcribe_chunk(const float *pcm, size_t n_samples, const std::string &lang, const std::string &mode, bool pnc, int max_tokens, int n_threads, double &enc_s, double &dec_s, int &n_toks) const {
+    static inline void apply_deterministic_dither(float *wav, size_t L, float dither) {
+        if (!(dither > 0.0f) || L == 0) return;
+        uint64_t st = uint64_t(L) ^ 0x9E3779B97F4A7C15ULL;
+        auto next_u01 = [&]() -> double {
+            st += 0x9E3779B97F4A7C15ULL;
+            uint64_t z = st;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+            z = z ^ (z >> 31);
+            return (double(z >> 11) + 0.5) * (1.0 / 9007199254740992.0);
+        };
+        for (size_t i = 0; i < L; i += 2) {
+            double u1 = std::max(next_u01(), 1e-15);
+            double u2 = next_u01();
+            double r  = std::sqrt(-2.0 * std::log(u1));
+            double th = 6.28318530717958647692 * u2;
+            wav[i] += dither * float(r * std::cos(th));
+            if (i + 1 < L) wav[i + 1] += dither * float(r * std::sin(th));
+        }
+    }
+
+    std::string transcribe_chunk(const float *pcm, size_t n_samples, const std::string &lang, const std::string &mode, bool pnc, int max_tokens, int n_threads, double &enc_s, double &dec_s, int &n_toks, float dither = kDefaultDither, bool anti_loop = true) const {
         if (n_samples == 0 || !pcm) {
             enc_s = 0.0; dec_s = 0.0; n_toks = 0;
             return "";
         }
         auto t0 = std::chrono::steady_clock::now();
-        // 1. Parallel SIMD Mel Spectrogram
+        // 1. Parallel SIMD Mel Spectrogram (official dither=1e-5 before preemphasis 0.97)
         size_t L = std::max<size_t>(n_samples, 160);
         std::vector<float> wav(L, 0.0f);
         for (size_t i = 0; i < n_samples; ++i) wav[i] = std::isfinite(pcm[i]) ? pcm[i] : 0.0f;
+        apply_deterministic_dither(wav.data(), L, dither);
         for (size_t i = L - 1; i >= 1; --i) wav[i] -= kPreemphasis * wav[i - 1];
         std::vector<float> xp(L + 512, 0.0f);
         std::memcpy(xp.data() + 256, wav.data(), L * sizeof(float));
@@ -2840,28 +2883,30 @@ public:
         while (nxt != eos_id && int(gen.size()) < cap && pos < max_pos - 1) {
             gen.push_back(nxt);
             int loop_trim = 0;
-            const int gl = int(gen.size());
-            for (int p = 1; p <= 8; ++p) {
-                const int need = (p == 1 ? 12 : (p == 2 ? 10 : 6));
-                if (gl >= p * need) {
-                    bool ok = true;
-                    for (int rep = 2; rep <= need && ok; ++rep) {
-                        for (int j = 0; j < p; ++j) {
-                            if (gen[gl - rep * p + j] != gen[gl - p + j]) {
-                                ok = false;
-                                break;
+            if (anti_loop) {
+                const int gl = int(gen.size());
+                for (int p = 1; p <= 8; ++p) {
+                    const int need = (p == 1 ? 12 : (p == 2 ? 10 : 6));
+                    if (gl >= p * need) {
+                        bool ok = true;
+                        for (int rep = 2; rep <= need && ok; ++rep) {
+                            for (int j = 0; j < p; ++j) {
+                                if (gen[gl - rep * p + j] != gen[gl - p + j]) {
+                                    ok = false;
+                                    break;
+                                }
                             }
                         }
-                    }
-                    if (ok) {
-                        loop_trim = p * (need - 1);
-                        break;
+                        if (ok) {
+                            loop_trim = p * (need - 1);
+                            break;
+                        }
                     }
                 }
-            }
-            if (loop_trim > 0) {
-                gen.resize(size_t(gl - loop_trim));
-                break;
+                if (loop_trim > 0) {
+                    gen.resize(size_t(gl - loop_trim));
+                    break;
+                }
             }
             if (int(gen.size()) >= cap || pos >= max_pos - 1) break;
             nxt = step(nxt, pos++, true);
@@ -2884,6 +2929,18 @@ static int run_self_test() {
     // 2. UTF-8 RFC 3629 sanitizer
     std::string bad("ok\xC0\xAF\x00""end", 8);
     bool utf8_ok = (sanitize_utf8(bad) == "ok\xEF\xBF\xBD\xEF\xBF\xBD\xEF\xBF\xBD""end");
+
+    // 2b. Locale-independent JSON float parsing (comma LC_NUMERIC immunity)
+    const char *prev_loc = std::setlocale(LC_NUMERIC, nullptr);
+    std::string saved_loc = prev_loc ? prev_loc : "C";
+    if (!std::setlocale(LC_NUMERIC, "de_DE.UTF-8")) std::setlocale(LC_NUMERIC, "ru_RU.UTF-8");
+    const std::string loc_js = "{\"lut\":[-0.04814,1.5e-5,1.0]}";
+    JsonParser ljp(loc_js.data(), loc_js.size());
+    JsonVal ljv;
+    bool loc_ok = ljp.parse(ljv) && ljv.get("lut") && ljv.get("lut")->arr.size() == 3 &&
+                  std::abs(ljv.get("lut")->arr[0].num - (-0.04814)) < 1e-12 &&
+                  std::abs(ljv.get("lut")->arr[1].num - 1.5e-5) < 1e-15;
+    std::setlocale(LC_NUMERIC, saved_loc.c_str());
 
     // 3. Weight-free Q4xQ8 & Q8xQ8 GEMV (M=1) + GEMM (M=19, R=11, C=256) accuracy verification
     static const float kLut16[16] = {
@@ -2963,10 +3020,10 @@ static int run_self_test() {
     double rel4 = std::sqrt(err_sq4 / std::max(ref_sq, 1e-12));
     double rel8 = std::sqrt(err_sq8 / std::max(ref_sq, 1e-12));
     bool q_ok = (exact_q_diff < 1e-4f && rel4 < 0.030 && rel8 < 0.030 && m1_diff < 1e-4f);
-    bool all_ok = (max_e < 1e-5f && utf8_ok && q_ok);
+    bool all_ok = (max_e < 1e-5f && utf8_ok && loc_ok && q_ok);
 
-    std::printf("[%s] Cohere CPU C++17 self-test: FWHT64_RT=%.2e | Q_EXACT=%.2e | Q4_REL=%.4f | Q8_REL=%.4f | M1_DIFF=%.2e | UTF8=%s\n",
-                all_ok ? "PASS" : "FAIL", max_e, exact_q_diff, rel4, rel8, m1_diff, utf8_ok ? "OK" : "FAIL");
+    std::printf("[%s] Cohere CPU C++17 self-test: FWHT64_RT=%.2e | Q_EXACT=%.2e | Q4_REL=%.4f | Q8_REL=%.4f | M1_DIFF=%.2e | UTF8=%s | LOCALE=%s\n",
+                all_ok ? "PASS" : "FAIL", max_e, exact_q_diff, rel4, rel8, m1_diff, utf8_ok ? "OK" : "FAIL", loc_ok ? "OK" : "FAIL");
     return all_ok ? 0 : 1;
 }
 
@@ -2977,11 +3034,13 @@ int main(int argc, char **argv) {
     int threads = int(std::max(1u, std::min(8u, std::thread::hardware_concurrency())));
     int max_tokens = 512;
     bool pnc = true;
+    bool anti_loop = true;
+    float dither = cuckoo_cpu::kDefaultDither;
     auto print_usage = [&](const char *prog) {
         std::fprintf(stderr,
                      "Usage: %s --self-test | -m/--sph <model.sph> -w/--wav/--audio <audio.wav> "
-                     "[-l/--lang en|auto|...] [--mode clean|verbatim] [--no-pnc] [--max-tokens N] "
-                     "[-t/--threads N] [--out file] [--json file]\n",
+                     "[-l/--lang en|auto|...] [--mode clean|verbatim] [--no-pnc] [--no-anti-loop] "
+                     "[--dither 1e-5] [--max-tokens N] [-t/--threads N] [--out file] [--json file]\n",
                      prog);
     };
     auto parse_pos_int = [](const char *s, int lo, int hi, int &out_v) -> bool {
@@ -3002,6 +3061,17 @@ int main(int argc, char **argv) {
         else if ((a == "-l" || a == "--lang") && need()) lang = argv[++i];
         else if (a == "--mode" && need()) mode = argv[++i];
         else if (a == "--no-pnc") pnc = false;
+        else if (a == "--no-anti-loop") anti_loop = false;
+        else if (a == "--dither" && need()) {
+            std::istringstream iss(argv[++i]);
+            iss.imbue(std::locale::classic());
+            double dv = 0.0;
+            if (!(iss >> dv) || !iss.eof() || !std::isfinite(dv) || dv < 0.0 || dv > 1e-2) {
+                std::fprintf(stderr, "Invalid --dither (expected 0..1e-2)\n");
+                return 1;
+            }
+            dither = float(dv);
+        }
         else if (a == "--max-tokens" && need()) {
             if (!parse_pos_int(argv[++i], 1, 4096, max_tokens)) {
                 std::fprintf(stderr, "Invalid --max-tokens (expected 1..4096)\n");
@@ -3043,7 +3113,7 @@ int main(int argc, char **argv) {
     for (const auto &sp : spans) {
         double es = 0.0, ds = 0.0;
         int nt = 0;
-        std::string t = eng.transcribe_chunk(pcm.data() + sp.first, sp.second - sp.first, lang, mode, pnc, max_tokens, threads, es, ds, nt);
+        std::string t = eng.transcribe_chunk(pcm.data() + sp.first, sp.second - sp.first, lang, mode, pnc, max_tokens, threads, es, ds, nt, dither, anti_loop);
         te += es; td += ds; tot_toks += nt;
         if (!t.empty()) {
             if (!full.empty() && lang != "ja" && lang != "zh") full.push_back(' ');
