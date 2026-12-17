@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SKIP_ROOTS = {".git", "weights", ".venv", "venv"}
-TEXT_EXTS = {".md", ".py", ".txt", ".json", ".cff", ".h", ".hpp", ".cpp", ".cu"}
+TEXT_EXTS = {".md", ".py", ".txt", ".json", ".cff", ".h", ".hpp", ".cpp", ".cuh", ".cu", ".inl"}
 FORBIDDEN_ALL = [
     "\u2014",
     "/" + "Users/",

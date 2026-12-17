@@ -10,7 +10,7 @@ import shutil
 import struct
 import subprocess
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 import numpy as np
 
@@ -147,13 +147,32 @@ def _bind_lib(lib_path: str | Path) -> ctypes.CDLL:
         ctypes.POINTER(ctypes.c_void_p), ctypes.c_char_p, ctypes.c_size_t,
     ]
     lib.cuckoo_cohere_cuda_transcribe_pcm_json.restype = ctypes.c_int
+    if hasattr(lib, "cuckoo_cohere_cuda_transcribe_pcm_batch_json"):
+        lib.cuckoo_cohere_cuda_transcribe_pcm_batch_json.argtypes = [
+            ctypes.c_void_p,
+            ctypes.POINTER(ctypes.c_float),
+            ctypes.POINTER(ctypes.c_size_t),
+            ctypes.c_size_t,
+            ctypes.c_char_p, ctypes.c_char_p,
+            ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.POINTER(ctypes.c_void_p), ctypes.c_char_p, ctypes.c_size_t,
+        ]
+        lib.cuckoo_cohere_cuda_transcribe_pcm_batch_json.restype = ctypes.c_int
     lib.cuckoo_cohere_cuda_free_str.argtypes = [ctypes.c_void_p]
     lib.cuckoo_cohere_cuda_free_str.restype = None
     return lib
 
 
 class CuckooCohereCudaCPP:
-    def __init__(self, sph_path: str | Path, lib_path: str | Path, device: str | int = 0) -> None:
+    def __init__(self, sph_path: str | Path, lib_path: str | Path | None = None, device: str | int = 0) -> None:
+        if lib_path is None:
+            repo_root = Path(__file__).resolve().parents[2]
+            cands = [
+                repo_root / "build" / "libcuckoo_cohere_cuda.so",
+                Path(__file__).resolve().parent / "libcuckoo_cohere_cuda.so",
+            ]
+            lib_path = next((p for p in cands if p.is_file()), cands[0])
         self._lib = _bind_lib(lib_path)
         self._handle = ctypes.c_void_p(0)
         if isinstance(device, str):
@@ -247,6 +266,86 @@ class CuckooCohereCudaCPP:
         if rc != 0:
             raise RuntimeError(err.value.decode("utf-8", errors="replace"))
         try:
+            ls, wg, pg = ctypes.c_double(), ctypes.c_double(), ctypes.c_double()
+            self._lib.cuckoo_cohere_cuda_get_stats(self._handle, ctypes.byref(ls), ctypes.byref(wg), ctypes.byref(pg))
+            self.peak_vram_alloc_gib = float(pg.value)
+            raw = ctypes.cast(out_ptr, ctypes.c_char_p).value.decode("utf-8", errors="replace")
+            return json.loads(raw)
+        finally:
+            self._lib.cuckoo_cohere_cuda_free_str(out_ptr)
+
+    def transcribe_batch(
+        self,
+        audios: Sequence[str | Path | np.ndarray],
+        language: str | None = "auto",
+        mode: str = "verbatim",
+        pnc: bool = True,
+        max_new_tokens: int = 512,
+        enc_batch_size: int = 0,
+        dec_batch_size: int = 0,
+        strict_gemv: bool = False,
+        anti_loop: bool = True,
+    ) -> list[dict[str, Any]]:
+        """True GPU-batched transcription for Cohere Transcribe 2.0 (2.15B & Nano)."""
+        if not getattr(self, "_handle", None) or not self._handle.value:
+            raise RuntimeError("CuckooCohereCudaCPP handle is closed")
+        if int(max_new_tokens) < 1:
+            raise ValueError(f"max_new_tokens must be >= 1, got {max_new_tokens}")
+        if int(enc_batch_size) < 0 or int(dec_batch_size) < 0:
+            raise ValueError("enc_batch_size and dec_batch_size must be >= 0")
+
+        n = len(audios)
+        if n == 0:
+            return []
+        if not hasattr(self._lib, "cuckoo_cohere_cuda_transcribe_pcm_batch_json"):
+            return [
+                self.transcribe(a, language=language, mode=mode, pnc=pnc, max_new_tokens=max_new_tokens)
+                for a in audios
+            ]
+
+        waves: list[np.ndarray] = []
+        offsets_list: list[int] = [0]
+        total_len = 0
+        for item in audios:
+            arr = load_audio_mono_16k_np(item)
+            waves.append(arr)
+            total_len += int(arr.size)
+            offsets_list.append(total_len)
+
+        pcm_concat = np.empty(total_len, dtype=np.float32)
+        for i, arr in enumerate(waves):
+            if arr.size > 0:
+                pcm_concat[offsets_list[i] : offsets_list[i + 1]] = arr
+
+        offsets_arr = (ctypes.c_size_t * (n + 1))(*offsets_list)
+        pcm_ptr = pcm_concat.ctypes.data_as(ctypes.POINTER(ctypes.c_float)) if total_len > 0 else None
+        out_ptr = ctypes.c_void_p(0)
+        err = ctypes.create_string_buffer(2048)
+        lang_s = "auto" if not language else str(language).strip().lower()
+
+        rc = self._lib.cuckoo_cohere_cuda_transcribe_pcm_batch_json(
+            self._handle,
+            pcm_ptr,
+            offsets_arr,
+            ctypes.c_size_t(n),
+            lang_s.encode("utf-8"),
+            str(mode).encode("utf-8"),
+            1 if pnc else 0,
+            int(max_new_tokens),
+            int(enc_batch_size),
+            int(dec_batch_size),
+            1 if strict_gemv else 0,
+            1 if anti_loop else 0,
+            ctypes.byref(out_ptr),
+            err,
+            len(err),
+        )
+        if rc != 0 or not out_ptr:
+            raise RuntimeError(err.value.decode("utf-8", errors="replace"))
+        try:
+            ls, wg, pg = ctypes.c_double(), ctypes.c_double(), ctypes.c_double()
+            self._lib.cuckoo_cohere_cuda_get_stats(self._handle, ctypes.byref(ls), ctypes.byref(wg), ctypes.byref(pg))
+            self.peak_vram_alloc_gib = float(pg.value)
             raw = ctypes.cast(out_ptr, ctypes.c_char_p).value.decode("utf-8", errors="replace")
             return json.loads(raw)
         finally:

@@ -22,9 +22,10 @@
 
 static void print_usage(const char *prog) {
     std::fprintf(stderr,
-                 "Usage: %s --self-test [--device N] | -m/--sph <model.sph> -w/--audio <16k_mono.wav> "
+                 "Usage: %s --self-test [--device N] | -m/--sph <model.sph> -w/--audio <16k_mono.wav> [-w <wav2> ...] "
                  "[-l/--lang auto|ar|de|el|en|es|fr|it|ja|ko|nl|pl|pt|vi|zh] "
                  "[--mode clean|verbatim] [--no-pnc] [--max-tokens N] [--device N] "
+                 "[--enc-batch N] [--dec-batch N] [--strict-gemv] [--no-anti-loop] "
                  "[--out file] [--json file]\n",
                  prog);
 }
@@ -152,10 +153,16 @@ static bool write_file(const std::string &path, const std::string &data, std::st
 }
 
 int main(int argc, char **argv) {
-    std::string sph_path, wav_path, lang = "auto", mode = "verbatim";
+    std::string sph_path, lang = "auto", mode = "verbatim";
+    std::vector<std::string> wav_paths;
     std::string out_path, json_path;
     int device_id = 0;
     int max_tokens = 512;
+    int enc_batch = 0;
+    int dec_batch = 0;
+    bool strict_gemv = false;
+    bool anti_loop = true;
+    bool force_batch = false;
     bool pnc = true;
     bool do_test = false;
 
@@ -165,11 +172,31 @@ int main(int argc, char **argv) {
         if (a == "-h" || a == "--help") { print_usage(argv[0]); return 0; }
         else if (a == "--self-test") do_test = true;
         else if ((a == "-m" || a == "--sph") && need()) sph_path = argv[++i];
-        else if ((a == "-w" || a == "--wav" || a == "--audio") && need()) wav_path = argv[++i];
+        else if ((a == "-w" || a == "--wav" || a == "--audio") && need()) wav_paths.emplace_back(argv[++i]);
         else if ((a == "-l" || a == "--lang") && need()) lang = argv[++i];
         else if (a == "--mode" && need()) mode = argv[++i];
         else if (a == "--no-pnc") pnc = false;
-        else if ((a == "-d" || a == "--device") && need()) {
+        else if (a == "--strict-gemv") { strict_gemv = true; force_batch = true; }
+        else if (a == "--no-anti-loop") { anti_loop = false; force_batch = true; }
+        else if (a == "--enc-batch" && need()) {
+            char *ep = nullptr;
+            long v = std::strtol(argv[++i], &ep, 10);
+            if (ep == argv[i] || *ep != '\0' || v < 0 || v > 2048) {
+                std::fprintf(stderr, "[ERROR] Invalid --enc-batch (expected 0..2048)\n");
+                return 1;
+            }
+            enc_batch = int(v);
+            force_batch = true;
+        } else if (a == "--dec-batch" && need()) {
+            char *ep = nullptr;
+            long v = std::strtol(argv[++i], &ep, 10);
+            if (ep == argv[i] || *ep != '\0' || v < 0 || v > 4096) {
+                std::fprintf(stderr, "[ERROR] Invalid --dec-batch (expected 0..4096)\n");
+                return 1;
+            }
+            dec_batch = int(v);
+            force_batch = true;
+        } else if ((a == "-d" || a == "--device") && need()) {
             std::string dv = argv[++i];
             if (dv.rfind("cuda:", 0) == 0) dv = dv.substr(5);
             if (dv != "cuda" && dv != "auto") {
@@ -206,15 +233,8 @@ int main(int argc, char **argv) {
         return rc;
     }
 
-    if (max_tokens < 1 || (mode != "clean" && mode != "verbatim") || sph_path.empty() || wav_path.empty()) {
+    if (max_tokens < 1 || (mode != "clean" && mode != "verbatim") || sph_path.empty() || wav_paths.empty()) {
         print_usage(argv[0]);
-        return 1;
-    }
-
-    std::vector<float> pcm;
-    std::string werr;
-    if (!load_wav_16k_mono(wav_path, pcm, werr)) {
-        std::fprintf(stderr, "[ERROR] %s\n", werr.c_str());
         return 1;
     }
 
@@ -226,13 +246,64 @@ int main(int argc, char **argv) {
     }
 
     double load_s = 0.0, weights_gib = 0.0, peak_gib = 0.0;
-    cuckoo_cohere_cuda_get_stats(handle, &load_s, &weights_gib, &peak_gib);
+
+    if (wav_paths.size() > 1 || force_batch) {
+        std::vector<float> pcm_concat;
+        std::vector<size_t> offsets;
+        offsets.reserve(wav_paths.size() + 1);
+        offsets.push_back(0);
+        for (const std::string &wp : wav_paths) {
+            std::vector<float> w;
+            std::string werr;
+            if (!load_wav_16k_mono(wp, w, werr)) {
+                std::fprintf(stderr, "[ERROR] %s\n", werr.c_str());
+                cuckoo_cohere_cuda_destroy(handle);
+                return 1;
+            }
+            pcm_concat.insert(pcm_concat.end(), w.begin(), w.end());
+            offsets.push_back(pcm_concat.size());
+        }
+        char *json_ptr = nullptr;
+        int rc = cuckoo_cohere_cuda_transcribe_pcm_batch_json(
+            handle, pcm_concat.empty() ? nullptr : pcm_concat.data(), offsets.data(), wav_paths.size(),
+            lang.c_str(), mode.c_str(), int(pnc), max_tokens, enc_batch, dec_batch, int(strict_gemv), int(anti_loop),
+            &json_ptr, err_buf, sizeof(err_buf));
+        cuckoo_cohere_cuda_get_stats(handle, &load_s, &weights_gib, &peak_gib);
+        if (rc != 0 || !json_ptr) {
+            std::fprintf(stderr, "[ERROR] %s\n", err_buf);
+            cuckoo_cohere_cuda_destroy(handle);
+            return 1;
+        }
+        std::string js(json_ptr);
+        cuckoo_cohere_cuda_free_str(json_ptr);
+        cuckoo_cohere_cuda_destroy(handle);
+        std::fprintf(stderr, "[CUDA-BATCH n=%zu] load=%.2fs | weights=%.3f GiB | peak_alloc=%.3f GiB\n",
+                     wav_paths.size(), load_s, weights_gib, peak_gib);
+        std::printf("%s\n", js.c_str());
+        if (!json_path.empty()) {
+            std::string ferr;
+            if (!write_file(json_path, js + "\n", ferr)) {
+                std::fprintf(stderr, "[ERROR] %s\n", ferr.c_str());
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    std::vector<float> pcm;
+    std::string werr;
+    if (!load_wav_16k_mono(wav_paths[0], pcm, werr)) {
+        std::fprintf(stderr, "[ERROR] %s\n", werr.c_str());
+        cuckoo_cohere_cuda_destroy(handle);
+        return 1;
+    }
 
     char *json_ptr = nullptr;
     int rc = cuckoo_cohere_cuda_transcribe_pcm_json(
         handle, pcm.data(), pcm.size(),
         lang.c_str(), mode.c_str(), int(pnc), max_tokens,
         &json_ptr, err_buf, sizeof(err_buf));
+    cuckoo_cohere_cuda_get_stats(handle, &load_s, &weights_gib, &peak_gib);
     if (rc != 0 || !json_ptr) {
         std::fprintf(stderr, "[ERROR] %s\n", err_buf);
         cuckoo_cohere_cuda_destroy(handle);

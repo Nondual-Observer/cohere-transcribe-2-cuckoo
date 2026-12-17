@@ -213,6 +213,20 @@ class CuckooCohereCPU:
                 raise RuntimeError(proc.stderr.strip() or proc.stdout.strip() or f"cuckoo_cohere failed (rc={proc.returncode})")
             return json.loads(json_p.read_text(encoding="utf-8"))
 
+    def transcribe_batch(
+        self,
+        audios: list[str | Path | np.ndarray],
+        language: str | None = "auto",
+        mode: str = "verbatim",
+        pnc: bool = True,
+        max_new_tokens: int = 512,
+        **_kwargs: Any,
+    ) -> list[dict[str, Any]]:
+        return [
+            self.transcribe(a, language=language, mode=mode, pnc=pnc, max_new_tokens=max_new_tokens)
+            for a in audios
+        ]
+
 
 def load_cohere(
     sph_path: str | Path | None = None,
