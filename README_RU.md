@@ -10,7 +10,7 @@
 > **Лицензия:** Cuckoo Non-Commercial Research License v1.0 ([LICENSE](LICENSE)). **No patent license is granted for commercial use.**  
 > **Патентные заявки РФ (ФИПС):** № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007, № 2026138397, № 2026138399.
 
-Cohere Transcribe 2.0 Cuckoo переводит обе версии модели распознавания речи Cohere Transcribe 2.0 (2,15 млрд параметров) и Cohere Transcribe 2.0 Nano (456 млн параметров, 14 языков) в автономные data-free контейнеры Cuckoo 4-bit SPH без дообучения и без калибровочного аудио. Внутри единого файла `.sph` хранятся сжатые веса, свёрнутые в FP64 нормы BatchNorm, точные FP32 мел-фильтры и полный словарь на 16 384 токена, а расчёты на месте без распаковки идут на Apple Silicon (MLX Metal), NVIDIA GPU (CUDA C++17) и чистом CPU (C++17 AVX2 / NEON). Подробный разбор, структура скрытых каналов энкодера и полные протоколы приведены в [статье релиза](article/ARTICLE_RU.md).
+Cohere Transcribe 2.0 Cuckoo переводит обе версии модели распознавания речи Cohere Transcribe 2.0 (2,15 млрд параметров) и Cohere Transcribe 2.0 Nano (456 млн параметров, 14 языков) в автономные data-free контейнеры Cuckoo 4-bit SPH без дообучения и без калибровочного аудио. Внутри единого файла `.sph` хранятся сжатые веса, свёрнутые в FP64 нормы BatchNorm, точные FP32 мел-фильтры и полный словарь на 16 384 токена, а исполнение идёт через готовый бинарный SDK Cuckoo (Apple Metal, NVIDIA CUDA и чистый CPU AVX2 / NEON) поверх замороженного C11 ABI (`include/sph/*.h`), консольного бинарника `cuckoo_asr` и Python ctypes-обёртки без зависимостей (`python/cuckoo_engine.py`). Подробный разбор, структура скрытых каналов энкодера и полные протоколы приведены в [статье релиза](article/ARTICLE_RU.md).
 
 ![Спецификации модели: Cohere Transcribe 2.0 (2.15B)](cards/card_cohere_cuckoo_01_specs_ru.png)
 
@@ -75,46 +75,61 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 *Все 4 модели замерены в одинаковых условиях на Apple M1 Max в режиме verbatim с пунктуацией; CER на 28 эталонных клипах 14 языков посчитан к собственному эталону NeMo каждой базовой модели (`tests/samples.json`). Опциональный режим конвертера (`--h64-gptq`, 116 непересекающихся валидационных клипов) поднимает совпадение 2.15B до 25/28 (0,098% CER) и снижает диалоговый WER до 6,61%, но ухудшает деловые звонки Earnings-22 на +0,20 п.п.; поэтому в релиз выпущены полностью data-free контейнеры.*
 
-## Файлы весов
+## Контейнеры весов и готовый бинарный SDK
 
-| Файл | Базовая модель | Точный размер | Сжатие | SHA-256 |
+| Файл | Базовая модель / назначение | Точный размер | Сжатие | SHA-256 |
 | :--- | :--- | ---: | :---: | :--- |
-| `cohere_transcribe_2_cuckoo.sph` | Cohere Transcribe 2.0 (2.15B) | 1,15 ГБ (1 147 592 631 байт) | 3,74x | `4a77e1b8c8781c91b4959d402816c40213741624c0a979781b829a0d23163eb4` |
-| `cohere_transcribe_2_nano_cuckoo.sph` | Cohere Transcribe 2.0 Nano (456M) | 288 МБ (288 444 919 байт) | 3,16x | `fae08400c04b28dc55c6a8328d4cb53c324d7aed1b947282cb59b6fb2fc528d1` |
+| `cohere_transcribe_2_cuckoo.sph` | Cohere Transcribe 2.0 (2.15B) | 1,15 ГБ (1 147 592 951 байт) | 3,74x | `3f7dd210c76ac28e52a19c15dc8001c10671b35c5a1748dcc780ca83e5d24dc1` |
+| `cohere_transcribe_2_nano_cuckoo.sph` | Cohere Transcribe 2.0 Nano (456M) | 288 МБ (288 445 175 байт) | 3,16x | `55d087b38e4f26601f7ffc52c3a16f3262a93f63a9e5efbc9025b25247e66818` |
 | `config.json` | Метаданные Hugging Face и паспорт архитектуры | 1,1 КБ | н/д | см. `SHA256SUMS.txt` |
+| cuckoo-engine-bin-macos-arm64-metal.tar.gz | Готовый бинарный SDK для macOS Apple Silicon (Metal + NEON) | 1,22 МБ (1 218 144 байт) | н/д | `176a3002e3e075f685266c7f9b559d5900d337b3df22b239378ef6cb25021fcb` |
+| cuckoo-engine-bin-linux-x86_64-cuda.tar.gz | Готовый бинарный SDK для Linux x86_64 (NVIDIA CUDA + AVX2) | 8,35 МБ (8 352 848 байт) | н/д | `b34fdcbc53b25b6acc68acb7db515315c5f1f805ca9a46f73bb2d6982b62d486` |
+| cuckoo-engine-bin-linux-x86_64-cpu.tar.gz | Готовый бинарный SDK для Linux x86_64 (Чистый CPU AVX2) | 1,17 МБ (1 171 423 байт) | н/д | `aee308041b9266fab2791509e2771a25002aa7713bdfe4b12f62111c831c6127` |
 
-## Движки и быстрый старт
+## Готовый бинарный SDK и быстрый старт
 
-- **Apple Silicon (MLX Metal):** macOS с 8 – 16 ГБ ОЗУ, `pip install -r requirements-mlx.txt`, прямые Metal-ядра без распаковки.
-- **NVIDIA GPU (CUDA C++17):** Linux или Windows от 1 ГБ VRAM (Nano) или от 2 ГБ VRAM (2.15B), сборка через `CMakeLists.txt` с CUDA Toolkit.
-- **Чистый CPU (C++17, без GPU):** без Python, сборка через CMake для x86_64 (AVX2) и ARM64 (NEON), число потоков задаётся ключом `-t`.
+- **Apple Silicon (Metal + NEON):** macOS с 8 – 16 ГБ ОЗУ, распакуйте архив cuckoo-engine-bin-macos-arm64-metal.tar.gz в папку репозитория либо укажите путь в переменной `CUCKOO_ENGINE_DIR`.
+- **NVIDIA GPU (CUDA + AVX2):** Linux x86_64 от 1 ГБ VRAM (Nano) или от 2 ГБ VRAM (2.15B), распакуйте архив cuckoo-engine-bin-linux-x86_64-cuda.tar.gz.
+- **Чистый CPU (AVX2 / NEON, без GPU):** сборка и компилятор не нужны, распакуйте cuckoo-engine-bin-linux-x86_64-cpu.tar.gz (либо передайте `--backend cpu` на macOS ARM64), число потоков задаётся ключом `--threads`.
 
 ```bash
-# 1. Скачать контейнеры весов и конфиг с Hugging Face (2.15B и/или Nano 456M)
+# 1. Скачать контейнеры весов и конфиг с Hugging Face (2.15B и/или Nano 456M), распаковать бинарный SDK под платформу
 huggingface-cli download Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo \
   cohere_transcribe_2_cuckoo.sph cohere_transcribe_2_nano_cuckoo.sph config.json --local-dir .
 # (Отдельная карточка Nano: huggingface-cli download Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo cohere_transcribe_2_nano_cuckoo.sph config.json --local-dir .)
+tar -xzf cuckoo-engine-bin-macos-arm64-metal.tar.gz
+export CUCKOO_ENGINE_DIR="$PWD/cuckoo-engine-bin-macos-arm64-metal"
 
-# 2. Автономная проверка целостности и модульных тестов (0 GPU)
+# 2. Автономная проверка целостности, ABI-самотест и модульные тесты (0 GPU, без внешних пакетов)
 python3 verification/verify_repo_integrity.py
-python3 -m unittest discover -s tests -v
+python3 run_cohere.py --self-test
+python3 -O -m unittest discover -s tests -v
 
-# 3. Расшифровка на Apple Silicon (MLX), NVIDIA GPU (CUDA) или CPU (14 языков + --srt/--vtt)
-python3 run_cohere.py --sph cohere_transcribe_2_cuckoo.sph --audio sample.mp3 --lang auto --srt sample.srt
-python3 run_cohere.py --sph cohere_transcribe_2_nano_cuckoo.sph --audio sample.wav --lang en
+# 3. Прямой запуск C++17 CLI без Python (16 кГц моно WAV)
+"$CUCKOO_ENGINE_DIR/bin/cuckoo_asr" --model cohere_transcribe_2_nano_cuckoo.sph \
+  --audio sample.wav --backend auto --json
 
-# 4. Локальный OpenAI-совместимый HTTP-сервер (/v1/audio/transcriptions, /v1/models, /health)
-python3 server_cohere.py --sph cohere_transcribe_2_cuckoo.sph --port 8000
+# 4. Python ctypes SDK без внешних зависимостей (python/cuckoo_engine.py)
+python3 -c '
+import sys; sys.path.insert(0, "python")
+from cuckoo_engine import CuckooModel
+with CuckooModel("cohere_transcribe_2_nano_cuckoo.sph") as m, m.create_session(backend="auto") as s:
+    r = s.transcribe_wav("sample.wav", language="en")
+    print(r.backend_name, f"{r.rtfx:.1f}x RT:", r.text)
+'
+
+# 5. Полный CLI репозитория (MP3/M4A/WAV, 14 языков, режимы clean/verbatim, субтитры SRT/VTT)
+pip install -r requirements.txt
+python3 run_cohere.py --sph cohere_transcribe_2_cuckoo.sph --audio sample.mp3 --backend auto --lang auto --srt sample.srt
+python3 run_cohere.py --sph cohere_transcribe_2_nano_cuckoo.sph --audio sample.wav --backend auto --lang en
+
+# 6. Локальный OpenAI-совместимый HTTP-сервер (/v1/audio/transcriptions, /v1/models, /health)
+python3 server_cohere.py --sph cohere_transcribe_2_cuckoo.sph --backend auto --port 8000
 curl -X POST http://127.0.0.1:8000/v1/audio/transcriptions \
   -F file=@sample.mp3 -F model=cohere-transcribe-2-cuckoo -F response_format=verbose_json
 
-# 5. Воспроизведение сплитов Open ASR Leaderboard v1.18.2 (--streaming без записи кэша на диск)
+# 7. Воспроизведение сплитов Open ASR Leaderboard v1.18.2 (--streaming без записи кэша на диск)
 python3 eval.py --sph cohere_transcribe_2_cuckoo.sph --splits voxpopuli_aa,earnings22_aa_chunked
-
-# 6. Сборка нативного C++17 CPU (и CUDA при наличии nvcc)
-cmake -S . -B /tmp/cohere_build -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp/cohere_build --parallel
-/tmp/cohere_build/cuckoo_cohere --self-test
-/tmp/cohere_build/cuckoo_cohere -m cohere_transcribe_2_nano_cuckoo.sph -w sample.wav -l en -t 4
 ```
 
 Поддерживаемые 14 языков: английский (en), арабский (ar), вьетнамский (vi), греческий (el), испанский (es), итальянский (it), китайский (zh), корейский (ko), немецкий (de), нидерландский (nl), польский (pl), португальский (pt), французский (fr) и японский (ja), плюс автоопределение языка (auto). Русский язык в базовой модели Cohere отсутствует. Флаг `--mode clean` убирает слова-паразиты, `--mode verbatim` (по умолчанию) сохраняет дословную расшифровку.
@@ -122,10 +137,11 @@ cmake -S . -B /tmp/cohere_build -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp
 ## Содержимое репозитория
 
 - `article/`: основная статья релиза ([RU](article/ARTICLE_RU.md), [EN](article/ARTICLE_EN.md)).
-- `run_cohere.py`, `server_cohere.py`, `eval.py` и requirements-файлы: CLI, Python API, OpenAI-совместимый HTTP-сервер и скрипт оценки Open ASR v1.18.2.
-- `engine/`: движки Metal/MLX (`metal_mlx/`), нативный CUDA C++17 (`cuda_cpp/`), чистый C++17 CPU (`cpu_cpp/`) и модуль VAD (`vad.py`) со сборкой `CMakeLists.txt`.
+- `include/sph/` и `python/cuckoo_engine.py`: замороженные C11-заголовки ABI и Python ctypes SDK без зависимостей для бинарного рантайма `libsph_shared`.
+- `run_cohere.py`, `server_cohere.py`, `eval.py` и `requirements.txt`: единый CLI, Python API, OpenAI-совместимый HTTP-сервер и скрипт оценки Open ASR v1.18.2.
+- `engine/vad.py`: встроенный спектральный детектор голосовой активности с опциональной поддержкой Silero VAD.
 - `converter/`: сборщик контейнера ([`convert_cohere_transcribe_2_to_sph.py`](converter/convert_cohere_transcribe_2_to_sph.py)) с пресетами `--preset 2b`, `--preset nano` и опциональным режимом `--h64-gptq`.
-- `tests/`: автономные модульные и интеграционные тесты (`python3 -m unittest discover -s tests -v`).
+- `tests/`: автономные модульные, ABI и интеграционные тесты (`python3 -O -m unittest discover -s tests -v`).
 - `cards/`, `docs/`, `verification/`: карточки RU/EN, [спецификация формата](docs/SPH_V30_COHERE_SPEC.md), воспроизводимые логи бенчмарков автора и верификатор.
 
 ## Цитирование
@@ -151,4 +167,4 @@ cmake -S . -B /tmp/cohere_build -DCMAKE_BUILD_TYPE=Release && cmake --build /tmp
 
 ## Лицензия и патентное уведомление
 
-Код движков, формат контейнера `.sph`, конвертер и сжатые веса распространяются по лицензии **Cuckoo Non-Commercial Research License v1.0** ([LICENSE](LICENSE)) строго для некоммерческих исследований и личной оценки. **No patent license is granted for commercial use.** Приоритет защищён патентными заявками РФ (ФИПС) № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007, № 2026138397 и № 2026138399. Атрибуция базовых моделей CohereLabs/cohere-transcribe-2.0 и CohereLabs/cohere-transcribe-2.0-nano (Apache-2.0) сохранена в [DATASETS_AND_LICENSES.md](DATASETS_AND_LICENSES.md).
+Обёртки SDK, CLI-утилиты, формат контейнера `.sph`, конвертер и сжатые веса распространяются по лицензии **Cuckoo Non-Commercial Research License v1.0** ([LICENSE](LICENSE)) строго для некоммерческих исследований и личной оценки. **No patent license is granted for commercial use.** Приоритет защищён патентными заявками РФ (ФИПС) № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007, № 2026138397 и № 2026138399. Атрибуция базовых моделей CohereLabs/cohere-transcribe-2.0 и CohereLabs/cohere-transcribe-2.0-nano (Apache-2.0) сохранена в [DATASETS_AND_LICENSES.md](DATASETS_AND_LICENSES.md).

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Offline integrity, SHA-256, security/purity, markdown-link, dash-purity,
-LICENSE patent lock, certificate cross-check, and Python syntax verifier
-for Nondual-Observer/cohere-transcribe-2-cuckoo (0 GPU required).
+Offline integrity, Variant-B Binary SDK purity, SHA-256, security/purity,
+markdown-link, dash-purity, LICENSE patent lock, certificate cross-check,
+and Python syntax verifier for Nondual-Observer/cohere-transcribe-2-cuckoo (0 GPU required).
 """
 from __future__ import annotations
 
@@ -16,10 +16,26 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
 SKIP_ROOTS = {".git", "weights", ".venv", "venv"}
-TEXT_EXTS = {".md", ".py", ".txt", ".json", ".cff", ".h", ".hpp", ".cpp", ".cuh", ".cu", ".inl"}
-FORBIDDEN_ALL = [
-    "\u2014",
+TEXT_EXTS = {".md", ".py", ".txt", ".json", ".cff", ".h"}
+BANNED_KERNEL_AND_BIN_EXTS = {".cpp", ".cu", ".cuh", ".mm", ".metal", ".hpp", ".inl", ".dylib", ".so", ".dll"}
+REQUIRED_FROZEN_HEADERS = (
+    "sph_format.h",
+    "sph_gpu.h",
+    "sph_moe_kv.h",
+    "sph_reader.h",
+    "sph_runtime.h",
+    "sph_simd.h",
+)
+EXPECTED_COHERE_2B_BYTES = 1147592951
+EXPECTED_COHERE_2B_SHA256 = "3f7dd210c76ac28e52a19c15dc8001c10671b35c5a1748dcc780ca83e5d24dc1"
+EXPECTED_COHERE_NANO_BYTES = 288445175
+EXPECTED_COHERE_NANO_SHA256 = "55d087b38e4f26601f7ffc52c3a16f3262a93f63a9e5efbc9025b25247e66818"
+
+FORBIDDEN_OPSEC_ALL = [
     "/" + "Users/",
     "/" + "Volumes/",
     "igorzhuk",
@@ -42,6 +58,14 @@ def sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
+def _is_frozen_sdk_file(rel_parts: tuple[str, ...]) -> bool:
+    if len(rel_parts) >= 3 and rel_parts[0] == "include" and rel_parts[1] == "sph" and rel_parts[-1].endswith(".h"):
+        return True
+    if rel_parts == ("python", "cuckoo_engine.py"):
+        return True
+    return False
+
+
 def main() -> int:
     fails: list[str] = []
 
@@ -57,8 +81,24 @@ def main() -> int:
             continue
         if p.name == ".DS_Store" or p.name.startswith("._"):
             fails.append(f"Found OS junk file: {p.relative_to(ROOT)}")
+        if p.suffix.lower() in BANNED_KERNEL_AND_BIN_EXTS:
+            fails.append(f"Disallowed kernel source or native binary in Variant-B repo: {p.relative_to(ROOT)}")
         if p.stat().st_size >= 100 * 1024 * 1024:
             fails.append(f"File exceeds 100 MB: {p.relative_to(ROOT)}")
+
+    for hname in REQUIRED_FROZEN_HEADERS:
+        if not (ROOT / "include" / "sph" / hname).is_file():
+            fails.append(f"Missing frozen C11 header: include/sph/{hname}")
+    sdk_py = ROOT / "python" / "cuckoo_engine.py"
+    if not sdk_py.is_file():
+        fails.append("Missing python/cuckoo_engine.py")
+    else:
+        try:
+            from python import cuckoo_engine as sdk
+            sdk.verify_abi_constants_against_header(ROOT / "include" / "sph" / "sph_format.h")
+            sdk._verify_abi_struct_sizes()
+        except Exception as exc:
+            fails.append(f"C11 ABI parity check failed: {exc}")
 
     sums_p = ROOT / "SHA256SUMS.txt"
     checked_sums = 0
@@ -116,13 +156,17 @@ def main() -> int:
             continue
         txt = fp.read_text(encoding="utf-8", errors="replace")
         rel = str(fp.relative_to(ROOT))
+        frozen = _is_frozen_sdk_file(rel_parts)
         text_checked += 1
-        for tok in FORBIDDEN_ALL:
+        for tok in FORBIDDEN_OPSEC_ALL:
             if tok in txt:
                 fails.append(f"Forbidden token {tok!r} in {rel}")
-        for ln_no, ln_txt in enumerate(txt.splitlines(), 1):
-            if EN_DASH_OUTSIDE_RANGE_RE.search(ln_txt) and not ln_txt.lstrip().startswith("|"):
-                fails.append(f"Disallowed en-dash outside numeric range at {rel}:{ln_no}")
+        if not frozen:
+            if "\u2014" in txt:
+                fails.append(f"Disallowed em-dash in {rel}")
+            for ln_no, ln_txt in enumerate(txt.splitlines(), 1):
+                if EN_DASH_OUTSIDE_RANGE_RE.search(ln_txt) and not ln_txt.lstrip().startswith("|"):
+                    fails.append(f"Disallowed en-dash outside numeric range at {rel}:{ln_no}")
         for tok in FORBIDDEN_PUBLIC_CODE_AND_DOCS:
             if tok in txt:
                 fails.append(f"Internal tag leak {tok!r} in {rel}")
@@ -158,14 +202,22 @@ def main() -> int:
         fails.append("Missing verification/self_reported_metrics.json")
     else:
         cert = json.loads(cert_p.read_text(encoding="utf-8"))
-        if not cert.get("artifact", {}).get("sha256"):
-            fails.append("self_reported_metrics.json missing artifact.sha256")
+        art = cert.get("artifact", {})
+        if art.get("size_bytes") != EXPECTED_COHERE_2B_BYTES or art.get("sha256") != EXPECTED_COHERE_2B_SHA256:
+            fails.append("Invalid or stale Wave-1 2.15B artifact passport in self_reported_metrics.json")
+        nano_art = cert.get("nano_artifact", {})
+        if nano_art.get("size_bytes") != EXPECTED_COHERE_NANO_BYTES or nano_art.get("sha256") != EXPECTED_COHERE_NANO_SHA256:
+            fails.append("Invalid or stale Wave-1 Nano artifact passport in self_reported_metrics.json")
 
     if fails:
         for f in fails:
             print(f"[FAIL] {f}")
         return 1
-    print(f"[PASS] Repo integrity OK: {checked_sums} SHA-256 files, {text_checked} text files, {md_checked} markdown docs, {len(py_files)} Python files")
+    print(
+        f"[PASS] Repo integrity OK: {checked_sums} SHA-256 files, {text_checked} text files, "
+        f"{md_checked} markdown docs, {len(py_files)} Python files, 6 frozen C11 headers, "
+        f"0 kernel sources, and canonical Wave-1 checksums"
+    )
     return 0
 
 

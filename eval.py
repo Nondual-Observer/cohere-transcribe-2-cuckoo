@@ -340,9 +340,10 @@ def load_split(name: str, *, streaming: bool = False) -> tuple[str, Any, bool]:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Open ASR Leaderboard v1.18.2 evaluator for Cohere Transcribe 2.0 Cuckoo")
     ap.add_argument("--sph", default=None, help="Path to cohere_transcribe_2_cuckoo.sph (or Nano .sph)")
-    ap.add_argument("--backend", choices=["auto", "mlx", "cuda", "cpu"], default="auto")
-    ap.add_argument("--device", type=int, default=0)
-    ap.add_argument("--threads", type=int, default=0)
+    ap.add_argument("--backend", choices=["auto", "metal", "cuda", "cpu"], default="auto")
+    ap.add_argument("--threads", "-t", type=int, default=0)
+    ap.add_argument("--lib-path", default=None)
+    ap.add_argument("--asr-bin", default=None)
     ap.add_argument("--splits", default="voxpopuli_aa", help="Comma-separated split names or 'all'")
     ap.add_argument("--limit", type=int, default=0, help="Optional cap per split (0 = full 100%% split)")
     ap.add_argument("--streaming", action="store_true", help="Stream Hugging Face dataset shards without caching full audio on disk")
@@ -380,13 +381,13 @@ def main() -> None:
 
     out_dir = Path(args.out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    if args.backend in ("auto", "mlx") and sys.platform == "darwin":
-        try:
-            import mlx.core as _mx
-            _mx.set_cache_limit(512 * 1024 * 1024)
-        except Exception:
-            pass
-    model = load_cohere(args.sph, backend=args.backend, device=args.device, threads=args.threads)
+    model = load_cohere(
+        args.sph,
+        backend=args.backend,
+        threads=args.threads,
+        lib_path=args.lib_path,
+        asr_bin=args.asr_bin,
+    )
 
     splits = list(ALL_OPEN_ASR_SPLITS) if args.splits.strip().lower() == "all" else [s.strip() for s in args.splits.split(",") if s.strip()]
     summaries = {}

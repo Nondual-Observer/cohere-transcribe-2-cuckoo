@@ -10,10 +10,10 @@
     "base_model": "CohereLabs/cohere-transcribe-2.0",
     "base_parameters": "2.15B",
     "quantization": "data_free_fwht64_s63_u4_3anchors_i8",
-    "size_bytes": 1147592631,
+    "size_bytes": 1147592951,
     "size_gb": 1.148,
     "compression_vs_bf16_4295mb": 3.74,
-    "sha256": "4a77e1b8c8781c91b4959d402816c40213741624c0a979781b829a0d23163eb4"
+    "sha256": "3f7dd210c76ac28e52a19c15dc8001c10671b35c5a1748dcc780ca83e5d24dc1"
   },
   "nano_artifact": {
     "filename": "cohere_transcribe_2_nano_cuckoo.sph",
@@ -22,11 +22,11 @@
     "base_model": "CohereLabs/cohere-transcribe-2.0-nano",
     "base_parameters": "456M",
     "quantization": "data_free_fwht64_s63_als5_u4_pw2_dec_i8",
-    "size_bytes": 288444919,
+    "size_bytes": 288445175,
     "size_gb": 0.288,
     "size_mb": 288.4,
     "compression_vs_bf16_912mb": 3.16,
-    "sha256": "fae08400c04b28dc55c6a8328d4cb53c324d7aed1b947282cb59b6fb2fc528d1"
+    "sha256": "55d087b38e4f26601f7ffc52c3a16f3262a93f63a9e5efbc9025b25247e66818"
   },
   "open_asr_leaderboard_v1_18_2": {
     "scorer": "huggingface/open_asr_leaderboard normalizer.eval_utils.score_manifest (kaldialign merge_compounds=True)",

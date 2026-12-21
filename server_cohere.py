@@ -293,9 +293,10 @@ class CohereRequestHandler(BaseHTTPRequestHandler):
 def main() -> None:
     ap = argparse.ArgumentParser(description="OpenAI-compatible HTTP server for Cohere Transcribe 2.0 Cuckoo")
     ap.add_argument("--sph", default=None, help="Path to cohere_transcribe_2_cuckoo.sph (or Nano .sph)")
-    ap.add_argument("--backend", choices=["auto", "mlx", "cuda", "cpu"], default="auto")
-    ap.add_argument("--device", type=int, default=0)
-    ap.add_argument("--threads", type=int, default=0)
+    ap.add_argument("--backend", choices=["auto", "metal", "cuda", "cpu"], default="auto")
+    ap.add_argument("--threads", "-t", type=int, default=0)
+    ap.add_argument("--lib-path", default=None, help="Optional explicit path to libsph_shared.{dylib,so,dll}")
+    ap.add_argument("--asr-bin", default=None, help="Optional explicit path to cuckoo_asr binary")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--mode", choices=["clean", "verbatim"], default="verbatim")
@@ -309,7 +310,13 @@ def main() -> None:
         ap.error("--max-tokens must be in 1..4096")
 
     resolved_backend = detect_best_backend() if args.backend == "auto" else args.backend
-    model = load_cohere(args.sph, backend=resolved_backend, device=args.device, threads=args.threads)
+    model = load_cohere(
+        args.sph,
+        backend=resolved_backend,
+        threads=args.threads,
+        lib_path=args.lib_path,
+        asr_bin=args.asr_bin,
+    )
     srv = CohereHTTPServer(
         (args.host, args.port),
         model=model,

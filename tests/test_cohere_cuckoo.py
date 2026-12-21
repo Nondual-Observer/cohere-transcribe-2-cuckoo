@@ -4,7 +4,7 @@
 Comprehensive production unit & integration test suite for Cohere Transcribe 2.0 Cuckoo
 (zero external weights required; tests quantization math, ALS-5, BatchNorm folding,
 multi-format RIFF/WAVE decoding, anti-aliased resampling, VAD + SRT/VTT, full synthetic
-.safetensors -> .sph converter roundtrip across CPU C++17 & MLX Metal, evaluator, and HTTP server).
+.safetensors -> .sph converter roundtrip, Variant-B C11 Binary SDK parity, evaluator, and HTTP server).
 
 Run:
   python3 -m unittest discover -s tests -v
@@ -12,9 +12,8 @@ Run:
 from __future__ import annotations
 
 import http.client
-import importlib.util
 import json
-import shutil
+import os
 import struct
 import subprocess
 import sys
@@ -57,7 +56,17 @@ from eval import (
     score_flat_records,
     word_ops,
 )
-from run_cohere import SUPPORTED_LANGS, CuckooCohereCPU, detect_best_backend, load_audio_16k
+from python import cuckoo_engine as sdk
+from run_cohere import (
+    SUPPORTED_LANGS,
+    CuckooCohere,
+    build_cohere_prompt_ids,
+    detect_best_backend,
+    extract_cohere_vocab_meta,
+    find_asr_cli,
+    find_sdk_library,
+    load_audio_16k,
+)
 from server_cohere import MODEL_IDS, CohereHTTPServer, parse_multipart_form
 
 
@@ -518,46 +527,46 @@ class TestConverterAndMiniSphEndToEnd(unittest.TestCase):
             self.assertEqual(toc_map["featurizer.window"]["shape"], [400])
             self.assertEqual(toc_map["enc.0.conv.pw2.w"]["fmt"], "sph3_i8_fp16")
 
-            # Prepare 0.5s 48 kHz float32 stereo WAV to exercise full resampler + mel + encoder + decoder!
-            t48 = np.arange(24000, dtype=np.float32) / 48000.0
-            wav_p = td / "input_48k_f32.wav"
-            wav_p.write_bytes(_make_custom_riff_wav(0.2 * np.sin(2 * np.pi * 300 * t48), sr=48000, channels=2, fmt_tag=3, bits=32, extensible=True))
+            # 1) Verify embedded cohere_vocab_json extraction & 6-token prompt builder on freshly converted mini_nano.sph
+            vocab_meta = extract_cohere_vocab_meta(sph_p)
+            p_en = build_cohere_prompt_ids(vocab_meta, language="en", mode="verbatim", pnc=True)
+            p_auto = build_cohere_prompt_ids(vocab_meta, language="auto", mode="clean", pnc=False)
+            self.assertEqual(len(p_en), 6)
+            self.assertEqual(len(p_auto), 6)
+            self.assertEqual(p_en[0], 240)
+            self.assertNotEqual(p_en[3], p_auto[3])
+            self.assertNotEqual(p_en[4], p_auto[4])
+            self.assertNotEqual(p_en[5], p_auto[5])
+            with self.assertRaises(ValueError):
+                build_cohere_prompt_ids(vocab_meta, language="ru", mode="verbatim", pnc=True)
 
-            # 1) Test C++17 CPU engine end-to-end on mini Nano .sph + malformed file safety
-            if shutil.which("cmake"):
-                bdir = td / "build"
-                subprocess.run(
-                    ["cmake", "-S", str(ROOT), "-B", str(bdir), "-DCMAKE_BUILD_TYPE=Release", "-DCUCKOO_ENABLE_CUDA=OFF"],
-                    check=True,
-                    capture_output=True,
-                )
-                subprocess.run(["cmake", "--build", str(bdir), "-j"], check=True, capture_output=True)
-                bin_p = bdir / "cuckoo_cohere"
-                st_res = subprocess.run([str(bin_p), "--self-test"], check=True, capture_output=True, text=True)
-                self.assertIn("[PASS]", st_res.stdout)
+            # Corrupt .sph must raise clean ValueError in extract_cohere_vocab_meta
+            bad_sph = td / "corrupt.sph"
+            bad_sph.write_bytes(b"SPH3V30\0" + struct.pack("<II", 3, 999999) + b"{}")
+            with self.assertRaises(ValueError):
+                extract_cohere_vocab_meta(bad_sph)
 
-                # Corrupt .sph must fail cleanly without crashing
-                bad_sph = td / "corrupt.sph"
-                bad_sph.write_bytes(b"SPH3V30\0" + struct.pack("<II", 3, 999999) + b"{}")
-                bad_rc = subprocess.run([str(bin_p), "--sph", str(bad_sph), "--wav", str(wav_p)], capture_output=True, text=True)
-                self.assertNotEqual(bad_rc.returncode, 0)
-
-                # End-to-end C++ binary & Python CuckooCohereCPU wrapper
-                cpu_eng = CuckooCohereCPU(sph_p, cpu_bin=bin_p, threads=2)
-                out_cpu = cpu_eng.transcribe(wav_p, language="en", mode="verbatim", pnc=False, max_new_tokens=8)
-                self.assertIn("text", out_cpu)
-                self.assertGreater(float(out_cpu["audio_s"]), 0.45)
-
-            # 2) Test MLX Metal GPU engine end-to-end on mini Nano .sph if MLX is available
-            if sys.platform == "darwin" and importlib.util.find_spec("mlx") is not None:
-                from engine.metal_mlx.cuckoo_cohere_mlx import CuckooCohereMLX
-
-                mlx_eng = CuckooCohereMLX(sph_p)
-                out_mlx = mlx_eng.transcribe(wav_p, language="auto", mode="clean", pnc=True, max_new_tokens=8)
-                self.assertIn("text", out_mlx)
-                self.assertGreater(float(out_mlx["audio_s"]), 0.45)
-                with self.assertRaises(ValueError):
-                    mlx_eng.transcribe(wav_p, language="ru")
+            # 2) Verify --embed-fmt fp16 converter output header & TOC cleanly
+            sph_f16 = td / "mini_fp16_emb.sph"
+            subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "converter" / "convert_cohere_transcribe_2_to_sph.py"),
+                    "--safetensors", str(st_p),
+                    "--config", str(cfg_p),
+                    "--tokenizer", str(tok_p),
+                    "--embed-fmt", "fp16",
+                    "--out", str(sph_f16),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            raw_f16 = sph_f16.read_bytes()
+            _, hlen_f16 = struct.unpack("<II", raw_f16[8:16])
+            hdr_f16 = json.loads(raw_f16[16 : 16 + hlen_f16])
+            toc_f16 = {e["name"]: e for e in hdr_f16["toc"]}
+            self.assertEqual(toc_f16["dec.embed_tokens"]["fmt"], "raw_fp16")
 
             # 3) Test pure-16-bit-stream --h64-gptq CLI roundtrip on local wav folder!
             calib_dir = td / "calib_wavs"
@@ -596,7 +605,7 @@ class TestRunnerEvalAndServer(unittest.TestCase):
         self.assertEqual(len(SUPPORTED_LANGS), 15)
         self.assertIn("en", SUPPORTED_LANGS)
         self.assertIn("auto", SUPPORTED_LANGS)
-        self.assertIn(detect_best_backend(), ("mlx", "cuda", "cpu"))
+        self.assertIn(detect_best_backend(), ("metal", "cuda", "cpu"))
 
     def test_eval_brackets_compound_scoring_and_loops(self) -> None:
         self.assertEqual(get_text_field({"transcript": "hello"}), "hello")
@@ -647,7 +656,7 @@ class TestRunnerEvalAndServer(unittest.TestCase):
                     "tokens": 3,
                 }
 
-        srv = CohereHTTPServer(("127.0.0.1", 0), model=_MockModel(), backend_name="mlx", api_key="secret123")
+        srv = CohereHTTPServer(("127.0.0.1", 0), model=_MockModel(), backend_name="metal", api_key="secret123")
         port = srv.server_address[1]
         th = threading.Thread(target=srv.serve_forever, daemon=True)
         th.start()
@@ -657,7 +666,7 @@ class TestRunnerEvalAndServer(unittest.TestCase):
             r = conn.getresponse()
             self.assertEqual(r.status, 200)
             hj = json.loads(r.read())
-            self.assertEqual(hj["backend"], "mlx")
+            self.assertEqual(hj["backend"], "metal")
             self.assertEqual(len(hj["models"]), len(MODEL_IDS))
 
             conn.request("GET", "/v1/models")
@@ -781,109 +790,71 @@ class TestProductionHardening(unittest.TestCase):
             with self.assertRaises(ValueError):
                 decode_audio_16k(wav1_p)
 
-    def test_malformed_sph_cli_bounds_and_fp16_embed_roundtrip(self) -> None:
-        if not shutil.which("cmake"):
-            return
+    def test_variant_b_sdk_abi_purity_and_cli_self_test(self) -> None:
+        # 1) Frozen C11 headers + exact 27-constant ABI parity + ctypes struct sizes
+        for name in ("sph_format.h", "sph_gpu.h", "sph_moe_kv.h", "sph_reader.h", "sph_runtime.h", "sph_simd.h"):
+            self.assertTrue((ROOT / "include" / "sph" / name).is_file(), f"Missing frozen header: {name}")
+        vals = sdk.verify_abi_constants_against_header(ROOT / "include" / "sph" / "sph_format.h")
+        self.assertEqual(len(vals), len(sdk.SPH_STATUS_MAP))
+        self.assertEqual(vals["SPH_ERR_UNSUPPORTED_FEATURE"], 6)
+        sdk._verify_abi_struct_sizes()
+
+        # 2) Zero kernel sources or compiled native binaries in Variant-B repo
+        banned_exts = {".cpp", ".cu", ".cuh", ".mm", ".metal", ".hpp", ".inl", ".dylib", ".so", ".dll"}
+        leaked = [
+            str(p.relative_to(ROOT))
+            for p in ROOT.rglob("*")
+            if p.is_file() and ".git" not in p.parts and p.suffix.lower() in banned_exts
+        ]
+        self.assertEqual(leaked, [], f"Unexpected kernel sources or native binaries: {leaked}")
+
+        # 3) SDK discovery via CUCKOO_ENGINE_DIR + clean error on missing explicit lib_path
+        lib_name = "libsph_shared.dylib" if sys.platform == "darwin" else (
+            "sph_shared.dll" if sys.platform == "win32" else "libsph_shared.so"
+        )
+        cli_name = "cuckoo_asr.exe" if sys.platform == "win32" else "cuckoo_asr"
         with tempfile.TemporaryDirectory() as td_s:
             td = Path(td_s)
-            bdir = td / "build"
-            subprocess.run(
-                ["cmake", "-S", str(ROOT), "-B", str(bdir), "-DCMAKE_BUILD_TYPE=Release", "-DCUCKOO_ENABLE_CUDA=OFF"],
-                check=True,
-                capture_output=True,
-            )
-            subprocess.run(["cmake", "--build", str(bdir), "-j"], check=True, capture_output=True)
-            bin_p = bdir / "cuckoo_cohere"
+            (td / "lib").mkdir()
+            (td / "bin").mkdir()
+            fake_lib = td / "lib" / lib_name
+            fake_cli = td / "bin" / cli_name
+            fake_lib.write_bytes(b"")
+            fake_cli.write_bytes(b"")
+            old_dir = os.environ.get("CUCKOO_ENGINE_DIR")
+            old_lib = os.environ.get("CUCKOO_LIB_PATH")
+            old_cli = os.environ.get("CUCKOO_ASR_BIN")
+            try:
+                os.environ["CUCKOO_ENGINE_DIR"] = str(td)
+                os.environ.pop("CUCKOO_LIB_PATH", None)
+                os.environ.pop("CUCKOO_ASR_BIN", None)
+                self.assertEqual(find_sdk_library(), str(fake_lib.resolve()))
+                self.assertEqual(find_asr_cli(), str(fake_cli.resolve()))
+            finally:
+                for k, v in (("CUCKOO_ENGINE_DIR", old_dir), ("CUCKOO_LIB_PATH", old_lib), ("CUCKOO_ASR_BIN", old_cli)):
+                    if v is None:
+                        os.environ.pop(k, None)
+                    else:
+                        os.environ[k] = v
 
-            wav_p = td / "ok.wav"
-            wav_p.write_bytes(_make_wav_bytes(np.zeros(3200, dtype=np.float32)))
-
-            # Adversarial SPH inputs: missing keys, 100-deep nested JSON, OOB TOC offset, misaligned float32 offset
-            deep_json = ("[" * 100 + "]" * 100).encode("utf-8")
-            oob_json = json.dumps({
-                "model_family": "cohere-transcribe-2.0",
-                "arch": {},
-                "lut16": [0.0] * 16,
-                "toc": [{"name": "featurizer.fb", "fmt": "raw_fp32", "offset": 99999999, "nbytes": 131584}],
-            }).encode("utf-8")
-            misaligned_json = json.dumps({
-                "model_family": "cohere-transcribe-2.0-nano",
-                "arch": {},
-                "lut16": [0.0] * 16,
-                "toc": [{"name": "featurizer.fb", "fmt": "raw_fp32", "offset": 1, "nbytes": 131584}],
-            }).encode("utf-8")
-            for idx, (payload, extra_pad) in enumerate([
-                (b"{}", b""),
-                (deep_json, b""),
-                (oob_json, b""),
-                (misaligned_json, b"\x00" * 131585),
-            ]):
+            # Adversarial malformed SPH headers rejected cleanly before native SDK load
+            for idx, payload in enumerate((b"{}", b"[" * 40 + b"]" * 40)):
                 p_bad = td / f"bad_{idx}.sph"
                 hdr_pad = payload + b" " * ((-(16 + len(payload))) & 63)
-                p_bad.write_bytes(SPH3_MAGIC + struct.pack("<II", 3, len(hdr_pad)) + hdr_pad + extra_pad)
-                rc = subprocess.run([str(bin_p), "--sph", str(p_bad), "--wav", str(wav_p)], capture_output=True, text=True)
-                self.assertEqual(rc.returncode, 1, f"bad_{idx} returned {rc.returncode}: {rc.stderr}")
+                p_bad.write_bytes(SPH3_MAGIC + struct.pack("<II", 3, len(hdr_pad)) + hdr_pad)
+                with self.assertRaises(ValueError):
+                    CuckooCohere(p_bad, lib_path=td / "missing.so")
 
-            # Passing directory as --sph or invalid --threads / --max-tokens must exit 1 cleanly (no SIGABRT)
-            for bad_cmd in (
-                [str(bin_p), "--sph", str(td), "--wav", str(wav_p)],
-                [str(bin_p), "--sph", str(wav_p), "--wav", str(wav_p), "--threads", "0"],
-                [str(bin_p), "--sph", str(wav_p), "--wav", str(wav_p), "--threads", "99999"],
-                [str(bin_p), "--sph", str(wav_p), "--wav", str(wav_p), "--max-tokens", "abc"],
-            ):
-                rc = subprocess.run(bad_cmd, capture_output=True, text=True)
-                self.assertEqual(rc.returncode, 1)
-
-            # Verify --embed-fmt fp16 converter + C++17 CPU roundtrip + NaN WAV + 0-frame empty WAV + 1 Hz WAV guard
-            st_p, cfg_p, tok_p = _create_mini_cohere_checkpoint(td)
-            sph_f16 = td / "mini_fp16_emb.sph"
-            subprocess.run(
-                [
-                    sys.executable,
-                    str(ROOT / "converter" / "convert_cohere_transcribe_2_to_sph.py"),
-                    "--safetensors", str(st_p),
-                    "--config", str(cfg_p),
-                    "--tokenizer", str(tok_p),
-                    "--embed-fmt", "fp16",
-                    "--out", str(sph_f16),
-                ],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            nan_wav = td / "nan_in.wav"
-            nan_arr = np.array([0.1, np.nan, -0.1, np.inf] * 800, dtype=np.float32)
-            nan_wav.write_bytes(_make_custom_riff_wav(nan_arr, sr=16000, channels=1, fmt_tag=3, bits=32))
-            rc_ok = subprocess.run(
-                [str(bin_p), "--sph", str(sph_f16), "--wav", str(nan_wav), "--max-tokens", "6", "--threads", "2"],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(rc_ok.returncode, 0, rc_ok.stderr)
-
-            # 0-frame WAV must return empty transcript cleanly with 0 tokens
-            zero_wav = td / "zero.wav"
-            zero_wav.write_bytes(_make_wav_bytes(np.zeros(0, dtype=np.float32)))
-            zero_json = td / "zero.json"
-            rc_zero = subprocess.run(
-                [str(bin_p), "--sph", str(sph_f16), "--wav", str(zero_wav), "--json", str(zero_json)],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(rc_zero.returncode, 0, rc_zero.stderr)
-            zj = json.loads(zero_json.read_text(encoding="utf-8"))
-            self.assertEqual(zj["text"], "")
-            self.assertEqual(zj["tokens"], 0)
-
-            # Malicious 1 Hz WAV must be rejected cleanly (no OOM upsample)
-            bad_1hz_wav = td / "bad_1hz.wav"
-            bad_1hz_wav.write_bytes(_make_custom_riff_wav(np.zeros(16, dtype=np.float32), sr=1, channels=1, fmt_tag=1, bits=16))
-            rc_1hz = subprocess.run(
-                [str(bin_p), "--sph", str(sph_f16), "--wav", str(bad_1hz_wav)],
-                capture_output=True,
-                text=True,
-            )
-            self.assertEqual(rc_1hz.returncode, 1)
+        # 4) CLI --self-test runs cleanly under python3 -O
+        env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1"}
+        proc = subprocess.run(
+            [sys.executable, "-O", str(ROOT / "run_cohere.py"), "--self-test"],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("[PASS] Cohere Transcribe 2.0 Cuckoo Binary SDK self-test", proc.stdout)
 
 
 if __name__ == "__main__":
