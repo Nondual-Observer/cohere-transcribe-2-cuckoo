@@ -795,7 +795,8 @@ class TestProductionHardening(unittest.TestCase):
         for name in ("sph_format.h", "sph_gpu.h", "sph_moe_kv.h", "sph_reader.h", "sph_runtime.h", "sph_simd.h"):
             self.assertTrue((ROOT / "include" / "sph" / name).is_file(), f"Missing frozen header: {name}")
         vals = sdk.verify_abi_constants_against_header(ROOT / "include" / "sph" / "sph_format.h")
-        self.assertEqual(len(vals), len(sdk.SPH_STATUS_MAP))
+        expected_abi_count = len(sdk.SPH_STATUS_MAP) + sum(len(v) for v in getattr(sdk, "_ABI_EXTRA_CONSTANTS", {}).values())
+        self.assertEqual(len(vals), expected_abi_count)
         self.assertEqual(vals["SPH_ERR_UNSUPPORTED_FEATURE"], 6)
         sdk._verify_abi_struct_sizes()
 

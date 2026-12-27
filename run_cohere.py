@@ -293,8 +293,11 @@ class CuckooCohere:
         asr_bin: str | Path | None = None,
         dither: float = 1e-5,
         unload_encoder: bool = False,
-        cpu_fast_q8: bool = False,
+        cpu_fast_q8: bool = True,
+        compute: str = "turbo",
     ) -> None:
+        if compute not in ("turbo", "strict_fp32"):
+            raise ValueError(f"Unsupported compute mode {compute!r} (expected 'turbo' or 'strict_fp32')")
         self.sph_path = Path(sph_path).resolve()
         if not self.sph_path.is_file():
             raise FileNotFoundError(f"SPH3 file not found: {self.sph_path}")
@@ -302,7 +305,8 @@ class CuckooCohere:
         self.threads = max(0, min(256, int(threads)))
         self.dither = float(dither)
         self.unload_encoder = bool(unload_encoder)
-        self.cpu_fast_q8 = bool(cpu_fast_q8)
+        self.compute = compute
+        self.cpu_fast_q8 = False if compute == "strict_fp32" else bool(cpu_fast_q8)
         self._vocab_meta = extract_cohere_vocab_meta(self.sph_path)
         self._model: sdk.CuckooModel | None = None
         self._session: sdk.CuckooSession | None = None
@@ -320,6 +324,8 @@ class CuckooCohere:
                         backend=self.backend,
                         threads=self.threads,
                         audio_dither=self.dither,
+                        compute=self.compute,
+                        cpu_fast_q8=self.cpu_fast_q8,
                     )
                     self._session_dither = self.dither
                     pol_name = self._session.policy.backend_name.decode("utf-8", errors="replace").strip()
@@ -381,10 +387,12 @@ class CuckooCohere:
             ]
             if self.threads > 0:
                 cmd += ["--threads", str(self.threads)]
+            if self.compute == "strict_fp32":
+                cmd.append("--strict-fp32")
+            else:
+                cmd.append("--cpu-fast-q8" if cpu_fast_q8 else "--cpu-strict-f32")
             if unload_encoder:
                 cmd.append("--unload-encoder")
-            if cpu_fast_q8:
-                cmd.append("--cpu-fast-q8")
             proc = subprocess.run(
                 cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False
             )
@@ -418,15 +426,18 @@ class CuckooCohere:
                     backend=self.backend,
                     threads=self.threads,
                     audio_dither=float(dither),
+                    compute=self.compute,
+                    cpu_fast_q8=self.cpu_fast_q8,
                 )
                 self._session_dither = float(dither)
-            flags = sdk.SPH_V14_ASR_OPT_CPU_FAST_Q8 if cpu_fast_q8 else 0
+            eff_q8 = False if self.compute == "strict_fp32" else bool(cpu_fast_q8)
             res = self._session.transcribe_pcm(
                 _pcm_to_f32_array(chunk),
                 prompt_ids=prompt_ids,
                 unload_encoder=unload_encoder,
                 max_tokens=int(max_new_tokens),
-                flags=flags,
+                compute=self.compute,
+                cpu_fast_q8=eff_q8,
             )
             return {
                 "text": res.text.strip(),
@@ -555,7 +566,8 @@ def load_cohere(
     asr_bin: str | Path | None = None,
     dither: float = 1e-5,
     unload_encoder: bool = False,
-    cpu_fast_q8: bool = False,
+    cpu_fast_q8: bool = True,
+    compute: str = "turbo",
 ) -> CuckooCohere:
     """Load Cohere Transcribe 2.0 Cuckoo (2.15B or Nano) via the unified `cuckoo-engine` Binary SDK."""
     sph = resolve_sph_path(str(sph_path) if sph_path is not None else None)
@@ -569,6 +581,7 @@ def load_cohere(
         dither=dither,
         unload_encoder=unload_encoder,
         cpu_fast_q8=cpu_fast_q8,
+        compute=compute,
     )
 
 
@@ -630,7 +643,9 @@ def main() -> None:
     ap.add_argument("--mode", default="verbatim", choices=["clean", "verbatim"], help="Transcript mode ('verbatim' or 'clean')")
     ap.add_argument("--no-pnc", action="store_true", help="Disable punctuation and capitalization")
     ap.add_argument("--dither", type=float, default=1e-5, help="Deterministic audio dither (default: 1e-5)")
-    ap.add_argument("--cpu-fast-q8", action="store_true", help="Enable anchor-safe CPU FAST_Q8 quantization")
+    ap.add_argument("--strict-fp32", action="store_true", help="Force 0-ULP FP32 conformance mode (disables Turbo FP16, swizzle, CPU FAST_Q8)")
+    ap.add_argument("--cpu-fast-q8", action="store_true", help="Enable anchor-safe CPU FAST_Q8 quantization (default: on in turbo mode)")
+    ap.add_argument("--cpu-strict-f32", action="store_true", help="Disable CPU FAST_Q8 quantization while keeping GPU turbo kernels")
     ap.add_argument("--unload-encoder", action="store_true", help="Unload encoder weights immediately after encode")
     ap.add_argument("--vad", default="off", choices=["off", "auto", "energy", "silero"], help="Optional VAD pre-segmentation (default: off)")
     ap.add_argument("--max-tokens", type=int, default=512, help="Max decoded tokens per chunk")
@@ -660,6 +675,8 @@ def main() -> None:
     if not audio_in:
         ap.error("Provide an audio file (e.g. `python3 run_cohere.py sample.wav`)")
 
+    compute_mode = "strict_fp32" if args.strict_fp32 else "turbo"
+    eff_cpu_q8 = False if (args.strict_fp32 or args.cpu_strict_f32) else True
     sph = resolve_sph_path(args.sph)
     with load_cohere(
         sph,
@@ -669,7 +686,8 @@ def main() -> None:
         asr_bin=args.asr_bin,
         dither=args.dither,
         unload_encoder=args.unload_encoder,
-        cpu_fast_q8=args.cpu_fast_q8,
+        cpu_fast_q8=eff_cpu_q8,
+        compute=compute_mode,
     ) as model:
         vad_mode = "energy" if ((args.srt or args.vtt) and args.vad == "off") else args.vad
         res = transcribe_with_vad(

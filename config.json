@@ -29,5 +29,27 @@
   "vocab_size": 16384,
   "sample_rate_hz": 16000,
   "license": "Cuckoo Non-Commercial Research License v1.0",
-  "patent_notice": "No patent license is granted for commercial use."
+  "patent_notice": "No patent license is granted for commercial use.",
+  "runtime_version": "v0.2.3",
+  "runtime_repository": "https://github.com/Nondual-Observer/cuckoo-runtime",
+  "quantization_passport": {
+    "standard": "STD-NAME-01 v1.0",
+    "scheme_tag": "Cuckoo 4-8s-4 (4.6 bpw)",
+    "base_bits": "4",
+    "critical_bits": "8s",
+    "head_embed_bits": "4",
+    "bpw_total": 4.59,
+    "bpw_display": 4.6,
+    "legacy_filename_preserved": true
+  },
+  "companion_nano_quantization_passport": {
+    "standard": "STD-NAME-01 v1.0",
+    "scheme_tag": "Cuckoo 4-8-8 (5.1 bpw)",
+    "base_bits": "4",
+    "critical_bits": "8",
+    "head_embed_bits": "8",
+    "bpw_total": 5.06,
+    "bpw_display": 5.1,
+    "legacy_filename_preserved": true
+  }
 }

@@ -1,14 +1,14 @@
 {
   "schema": "cuckoo_sha256_manifest_v1",
-  "file_count": 45,
+  "file_count": 47,
   "files": {
     ".gitignore": {
       "sha256": "865300b5d46713ba3b3c876bf88d95faae5c1ed0f2934d24bcab1c7cc7f73c8f",
       "size_bytes": 113
     },
     "CITATION.cff": {
-      "sha256": "b05ca84d047f7913672049ac555be05bd6174b3a7833f20996248ae1286dad41",
-      "size_bytes": 616
+      "sha256": "6851f2369cce3cbdfaef50c690e1ea1b8db8095b58724160f0fca8506e94c636",
+      "size_bytes": 609
     },
     "DATASETS_AND_LICENSES.md": {
       "sha256": "f5dbe45870baa62d0004f9afd70b4bf96b38f826a8823d95e0533f9f3d145db7",
@@ -23,92 +23,100 @@
       "size_bytes": 1022
     },
     "README.md": {
-      "sha256": "b55cad3451e50fcfc85c2bc4fba8c12a621efc58f0af1e43315d45616c60a847",
-      "size_bytes": 16696
+      "sha256": "34d70db0d47a9cf355b3105fdc8c29e06ccf6e09ec3fffdbf29203f040cd0b41",
+      "size_bytes": 18293
     },
     "README_RU.md": {
-      "sha256": "9e4948343b4fe27f14413a7d12bd9055eaf91f3007a76c5b631b73a199b9c5d7",
-      "size_bytes": 21446
+      "sha256": "b196fb950e145d1620e3e51515f142c0915283264a535f006860d054ea10e421",
+      "size_bytes": 23429
     },
     "THIRD_PARTY_LICENSES/APACHE-2.0-UPSTREAM.txt": {
       "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
       "size_bytes": 11358
     },
     "article/ARTICLE_EN.md": {
-      "sha256": "92a6414eed21d178da096b24ee9e46dbc435e7faf1daa2b999942d766918a8ec",
-      "size_bytes": 23958
+      "sha256": "2ba13015ddafe43162c2d104c18f87eaa142ccf3c7a1cc89af6e2ff4ad9058df",
+      "size_bytes": 24422
     },
     "article/ARTICLE_RU.md": {
-      "sha256": "d4ff016e06b20d78d724e66cef0891c282142f72d3d86d9c56a1d4b5d056b4a5",
-      "size_bytes": 34199
+      "sha256": "0b2d09428a6236cb99fb0ad7756ef2eef26b8e7e386b9c09572b10dad4e72b8d",
+      "size_bytes": 35055
+    },
+    "benchmarks/cohere_open_asr_t4_batched.json": {
+      "sha256": "2d3f9aa215658f0643126a3d313d9beec6133eb7b6cfef88864d868a611179e2",
+      "size_bytes": 8389
+    },
+    "benchmarks/cuda130_certification_v023.json": {
+      "sha256": "e4835d2f4a43ea474d2d6381b6a645f25681a96f44b54943d4edaa817be1aade",
+      "size_bytes": 2392
     },
     "cards/card_cohere_cuckoo_01_specs_en.png": {
-      "sha256": "4f6766f42ad4dec41939407cb4c3a2a944d327c73a8a726bbf8872e069a59033",
-      "size_bytes": 127159
+      "sha256": "73d5ef649caa702de46851cde5b6ab4848e12d35b1973f9029a6857b795221e4",
+      "size_bytes": 128406
     },
     "cards/card_cohere_cuckoo_01_specs_ru.png": {
-      "sha256": "a8b783a241f786a85976bca286efb8dab272d83bd698ab01b544f4e3ebf1343e",
-      "size_bytes": 126405
+      "sha256": "c65c63bacf236fcd23ddc04234475b044f49088b7cd1d20998feae8845372fd2",
+      "size_bytes": 127251
     },
     "cards/card_cohere_cuckoo_01b_specs_nano_en.png": {
-      "sha256": "4bd82fef42e8b48ede6c52bfcb3712efe1c47be4930fefbee85bb04d3ef8e9a4",
-      "size_bytes": 130185
+      "sha256": "3480ba577ecf51fc4c641d6e861360a5ac568b7a3097b2f0e06a311c149d466f",
+      "size_bytes": 130719
     },
     "cards/card_cohere_cuckoo_01b_specs_nano_ru.png": {
-      "sha256": "c9eafceb04bb404ad7ea835f562a0918ccaf19468e5b364891c0cbe88b6a92de",
-      "size_bytes": 128017
+      "sha256": "daf629f4ced303d073846b9b534f7344174ff26f1d6098588690953aaff25ad0",
+      "size_bytes": 129927
     },
     "cards/card_cohere_cuckoo_02_memory_en.png": {
-      "sha256": "d452417b568e1598fac9b16f1da6e10952d8886286c04ed697f66ef564504f91",
-      "size_bytes": 80326
+      "sha256": "d9253f106cfe2bc7fb4fa19805acd771989e9f5a71fba9554563dc12a36f25f8",
+      "size_bytes": 79653
     },
     "cards/card_cohere_cuckoo_02_memory_ru.png": {
-      "sha256": "e4c7fa2a167b71dd1e27dfaf761e6de1628068645840c9810ec71de1d2c5d712",
-      "size_bytes": 80500
+      "sha256": "3562d08dcab41597811b4877c713338879344d3b11f66e09b1a8d9cb7160c299",
+      "size_bytes": 79985
     },
     "cards/card_cohere_cuckoo_03_speed_gpu_en.png": {
-      "sha256": "40c55d6e3a22c5c9792b5f80cc53fb31f1a7d56080fb5d15e9340e85b9f4df53",
-      "size_bytes": 73689
+      "sha256": "4099037f306e88ce5d19b22550ed3a471f056fa567071bb59dc45b7ac1310823",
+      "size_bytes": 73181
     },
     "cards/card_cohere_cuckoo_03_speed_gpu_ru.png": {
-      "sha256": "2b99fdafc6da2e402e8af29ecfbb451d2be60c0b911e7c186638023953ad2681",
-      "size_bytes": 78061
+      "sha256": "ee8329150a8fa71c1e529848d3a66159f587517d0630088128fe65120962671f",
+      "size_bytes": 77884
     },
     "cards/card_cohere_cuckoo_03b_speed_cpu_x86_en.png": {
-      "sha256": "a394bc2b653187a3206a8046f00842d05cd3c722945ff5c6319e0c79815c5825",
-      "size_bytes": 66255
+      "sha256": "0936296d4758bafa08513ac2f3adba8efca42b15cde46df62f0d22b43c2e88e9",
+      "size_bytes": 65892
     },
     "cards/card_cohere_cuckoo_03b_speed_cpu_x86_ru.png": {
-      "sha256": "965d2b9525c03956ce5a24c9af2a780c6e5d620ec284068236d2a7f28e84808f",
-      "size_bytes": 70132
+      "sha256": "1dc334142717ba10c01c6cbd1dbd9449dce3a52686dca13534e133268ab03df1",
+      "size_bytes": 69794
     },
     "cards/card_cohere_cuckoo_03c_speed_cpu_arm_en.png": {
-      "sha256": "2cdb1cef6ff669bb6643951f0eaf0a53d1740dd3c6541f9e551afa3f7360cad2",
-      "size_bytes": 70610
+      "sha256": "b9340a5d5873131ac4a9fbb84d1aa8ba3d63ad85332ae07b9c9c188c38f582f5",
+      "size_bytes": 70236
     },
     "cards/card_cohere_cuckoo_03c_speed_cpu_arm_ru.png": {
-      "sha256": "155d90a3bf49d57a907a8d0263ed7b80c15fbfbd5c0daeffa08e6ff08b61d7bc",
-      "size_bytes": 74752
+      "sha256": "0647c1b1e75d714efda635b81e55c47aa141457be7a7e9d1cb70be72b5694fd8",
+      "size_bytes": 74409
     },
     "cards/card_cohere_cuckoo_04_open_asr_en.png": {
-      "sha256": "be643969646ab3c722c6d0e35d6346bf6243650816d7cd0b7b4114b042d0afa0",
-      "size_bytes": 79279
+      "sha256": "36542e49b049bbf7326a114a38a253cbdfc380a52864b61b6d35c62964151751",
+      "size_bytes": 78874
     },
     "cards/card_cohere_cuckoo_04_open_asr_ru.png": {
-      "sha256": "707330f507fca521726f4662648f38cf0b7f72a37543f1011aad64963320bb1f",
-      "size_bytes": 78193
+      "sha256": "30d4862310e4cf6133a87e2442ea35445015c7548387c6c51ca91853adbf0404",
+      "size_bytes": 77823
     },
     "cards/card_cohere_cuckoo_05_conversational_en.png": {
-      "sha256": "51e37125ecc332e68668d9ca27d5520671582f867be300dcfd75cb9001c0ecd0",
-      "size_bytes": 76684
+      "sha256": "df3523297d73f68dd16c694079d7d78daad72b160b4e07cc60899d5937b751eb",
+      "size_bytes": 76208
     },
     "cards/card_cohere_cuckoo_05_conversational_ru.png": {
-      "sha256": "145cb29dc56c55c9425b941c47e0948be69d1eca395417fc389143dac5d16234",
-      "size_bytes": 74491
+      "sha256": "cad6aabd70a5358b7af8566c390bf5d8941e8ab333f7d674a58e87f497b0d067",
+      "size_bytes": 74062
     },
     "config.json": {
-      "sha256": "7e3c89e88b622c1f746476612fed0b15f23aaaf7149ccdf200bc49f2bd0d4f0b",
-      "size_bytes": 1145
+      "sha256": "4a756a728b4e6cc5436ff0824f7e2ab98af185ab5f7d781069f19a2f03086016",
+      "size_bytes": 1821
     },
     "converter/convert_cohere_transcribe_2_to_sph.py": {
       "sha256": "26c9e0ef8a6cc609c19cb21122d27728d19b28d75b1ff2b5974e0fa366be9f2a",
@@ -131,8 +139,8 @@
       "size_bytes": 19514
     },
     "include/sph/sph_gpu.h": {
-      "sha256": "92a083db021aa5d6ddf86a297a1d40a1894d4caa1fc674b69841b4cda4bb93c5",
-      "size_bytes": 86148
+      "sha256": "57fdc54b0de35071949044898344fdd037ebda3e978b0932921ab1fce5ff9b3e",
+      "size_bytes": 86722
     },
     "include/sph/sph_moe_kv.h": {
       "sha256": "3960dbb71067ec183d8c0836d21e648da8a750a887def525099017aaf63dca03",
@@ -143,16 +151,16 @@
       "size_bytes": 14399
     },
     "include/sph/sph_runtime.h": {
-      "sha256": "2cd4f93cb393255b46099741a0b19b7f8b8f0ff33bf1b3940c14b609846cbbeb",
-      "size_bytes": 89033
+      "sha256": "0795c8c6253b4d652270cb28c9d2399dee859db13912c4943814f96e780bdb2e",
+      "size_bytes": 108085
     },
     "include/sph/sph_simd.h": {
       "sha256": "d864e51918295c546635e9b668e98e152570c00bc2be8e0b6356c375eb1ab277",
       "size_bytes": 49424
     },
     "python/cuckoo_engine.py": {
-      "sha256": "ccffae770014e250f776f27643492698b518bad18d936361699a49aae1a312a7",
-      "size_bytes": 67003
+      "sha256": "259415b6feb8e449d28cb71c9027a422fcd32d28f974d5db73d561095a62b076",
+      "size_bytes": 128255
     },
     "requirements-eval.txt": {
       "sha256": "d403b85b8f2acede11f82ed017a1353a4ea79aa3b192749ff5f52ae17d49f231",
@@ -163,16 +171,16 @@
       "size_bytes": 342
     },
     "run_cohere.py": {
-      "sha256": "8700242cb80583c5e035b36e68328afb9d94b482f73d79581515f54010d26127",
-      "size_bytes": 27982
+      "sha256": "7a2933884102c320a63a9a966c9b721100db3dcc7511398f702be7801f7f5387",
+      "size_bytes": 29132
     },
     "server_cohere.py": {
       "sha256": "5ab6d5c2531c22ad5791be4342aedacf2fee5e9214737b338a32cb2b5dc6f341",
       "size_bytes": 14141
     },
     "tests/test_cohere_cuckoo.py": {
-      "sha256": "136ad3636d43903d1989d5ffe5a1f092cfbf4dfd3b25887f1c39b479e9270fc6",
-      "size_bytes": 41773
+      "sha256": "e9c587dde55f2e1742ddb48360354050249827b22e64fbf5def72d5c120cfd8a",
+      "size_bytes": 41894
     },
     "verification/self_reported_metrics.json": {
       "sha256": "79e57f101dd94bf63ac38dfd6c6a7029e72e9d87dee8aa84b4fc5976867eaea0",

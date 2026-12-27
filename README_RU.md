@@ -1,8 +1,8 @@
-# Cohere Transcribe 2.0 Cuckoo 4-bit SPH (1,15 ГБ 2.15B и 288 МБ Nano)
+# Cohere Transcribe 2.0 Cuckoo (4-8s-4 4.6 bpw · 1,15 ГБ и Nano 4-8-8 5.1 bpw · 288 МБ)
 
-[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Weights-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) [![License](https://img.shields.io/badge/License-Non--Commercial%20Research%20v1.0-orange.svg)](LICENSE)
+[![Cuckoo Runtime](https://img.shields.io/badge/Runtime-v0.2.3-blue.svg)](https://github.com/Nondual-Observer/cuckoo-runtime/releases/tag/v0.2.3) [![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Weights-FFD21E?logo=huggingface&logoColor=000)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) [![License](https://img.shields.io/badge/License-Non--Commercial%20Research%20v1.0-orange.svg)](LICENSE)
 
-**[English README](README.md)** · **[Статья (RU)](article/ARTICLE_RU.md)** · **[Article (EN)](article/ARTICLE_EN.md)** · **[Веса 2.15B (HF)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo)** · **[Веса Nano (HF)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo)** · **[Коллекция Cuckoo](https://huggingface.co/collections/Nondual-Observer/dot-cuckoo-data-free-4-bit-models-6b1d06c171bfb89b06c3bdc4)** · **[Спецификация .sph](docs/SPH_V30_COHERE_SPEC.md)** · **[Датасеты и лицензии](DATASETS_AND_LICENSES.md)**
+**[English README](README.md)** · **[Статья (RU)](article/ARTICLE_RU.md)** · **[Article (EN)](article/ARTICLE_EN.md)** · **[Cuckoo Runtime v0.2.3](https://github.com/Nondual-Observer/cuckoo-runtime/releases/tag/v0.2.3)** · **[Веса 2.15B (HF)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo)** · **[Веса Nano (HF)](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo)** · **[Коллекция Cuckoo](https://huggingface.co/collections/Nondual-Observer/dot-cuckoo-data-free-4-bit-models-6b1d06c171bfb89b06c3bdc4)** · **[Спецификация .sph](docs/SPH_V30_COHERE_SPEC.md)** · **[Датасеты и лицензии](DATASETS_AND_LICENSES.md)**
 
 > **Автор:** И. М. Жук ([ORCID 0009-0003-1670-8388](https://orcid.org/0009-0003-1670-8388)) · **Базовые модели:** [CohereLabs/cohere-transcribe-2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (2,15 млрд, Apache-2.0) и [CohereLabs/cohere-transcribe-2.0-nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano) (456 млн, Apache-2.0)  
 > **Веса:** [репозиторий 2.15B](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) (`cohere_transcribe_2_cuckoo.sph`) и [репозиторий Nano](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo) (`cohere_transcribe_2_nano_cuckoo.sph`)  
@@ -10,7 +10,7 @@
 > **Лицензия:** Cuckoo Non-Commercial Research License v1.0 ([LICENSE](LICENSE)). **No patent license is granted for commercial use.**  
 > **Патентные заявки РФ (ФИПС):** № 2026137954, № 2026137952, № 2026138012, № 2026138010, № 2026138007, № 2026138397, № 2026138399.
 
-Cohere Transcribe 2.0 Cuckoo переводит обе версии модели распознавания речи Cohere Transcribe 2.0 (2,15 млрд параметров) и Cohere Transcribe 2.0 Nano (456 млн параметров, 14 языков) в автономные data-free контейнеры Cuckoo 4-bit SPH без дообучения и без калибровочного аудио. Внутри единого файла `.sph` хранятся сжатые веса, свёрнутые в FP64 нормы BatchNorm, точные FP32 мел-фильтры и полный словарь на 16 384 токена, а исполнение идёт через готовый бинарный SDK Cuckoo (Apple Metal, NVIDIA CUDA и чистый CPU AVX2 / NEON) поверх замороженного C11 ABI (`include/sph/*.h`), консольного бинарника `cuckoo_asr` и Python ctypes-обёртки без зависимостей (`python/cuckoo_engine.py`). Подробный разбор, структура скрытых каналов энкодера и полные протоколы приведены в [статье релиза](article/ARTICLE_RU.md).
+Cohere Transcribe 2.0 Cuckoo переводит Cohere Transcribe 2.0 (2,15 млрд, схема Cuckoo 4-8s-4 с честной битностью 4,59 bpw) и Cohere Transcribe 2.0 Nano (456 млн, схема Cuckoo 4-8-8 с честной битностью 5,06 bpw, 14 языков) в автономные data-free контейнеры `.sph` без дообучения и калибровочного аудио. Внутри единого файла хранятся веса, свёрнутые в FP64 нормы BatchNorm, точные FP32 мел-фильтры и полный словарь на 16 384 токена, а исполнение идёт через [Cuckoo Runtime v0.2.3](https://github.com/Nondual-Observer/cuckoo-runtime/releases/tag/v0.2.3) (срез 6ccfdc6) с интерфейсом C11 ABI v1.7 на 213 символов, пакетным мультиклиповым батчингом GPU, выравниванием слов 10 мс ABI v16 и исправлением SentencePiece byte-fallback через `include/sph/*.h`, `cuckoo_asr` и `python/cuckoo_engine.py`. Подробный разбор приведён в [статье релиза](article/ARTICLE_RU.md).
 
 ![Спецификации модели: Cohere Transcribe 2.0 (2.15B)](cards/card_cohere_cuckoo_01_specs_ru.png)
 
@@ -24,7 +24,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ![Рабочая память: Cohere Transcribe 2.0 и Nano (RU)](cards/card_cohere_cuckoo_02_memory_ru.png)
 
-- **Скорость на GPU (Apple M1 Max и NVIDIA Tesla T4):** на Apple M1 Max GPU движок Cuckoo MLX достигает 42,7x на 2.15B (в 2,05 раза быстрее 16-bit FP16) и 108,6x на Nano (в 2,81 раза быстрее FP16). На NVIDIA Tesla T4 нативный CUDA C++17 показывает 49,7x на 2.15B (в 3,33 раза быстрее, старт в 39 раз быстрее) и 81,4x на Nano (в 3,29 раза быстрее).
+- **Скорость на GPU (Apple M1 Max и NVIDIA Tesla T4, Cuckoo Runtime v0.2.3):** на NVIDIA Tesla T4 плотный мультиклиповый батчинг GPU в Cuckoo Runtime v0.2.3 достигает **95,0x реального времени** на 2.15B (4,40% макро-WER на 5 полных сплитах Open ASR объёмом 17,0 ч; в 1,91 раза быстрее отдельного CUDA-движка 49,7x) и **177,6x реального времени** на Nano (5,14% макро-WER; в 2,18 раза быстрее отдельного CUDA 81,4x; `benchmarks/cohere_open_asr_t4_batched.json`) при паритете 28/28 между пакетным и одиночным режимом, выравнивании слов 10 мс и исправлении SentencePiece byte-fallback. На Apple M1 Max GPU движок достигает 42,7x на 2.15B (в 2,05 раза быстрее 16-bit FP16) и 108,6x на Nano (в 2,81 раза быстрее FP16).
 
 ![Скорость GPU: Cohere Transcribe 2.0 и Nano (RU)](cards/card_cohere_cuckoo_03_speed_gpu_ru.png)
 
@@ -48,7 +48,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ## Сводка Open ASR Leaderboard v1.18.2 (100% сплиты, beam = 1)
 
-| Сплит Open ASR (100%) | 16-bit 2.15B ↓ | **Cuckoo 4-bit SPH 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo 4-bit SPH Nano ↓** |
+| Сплит Open ASR (100%) | 16-bit 2.15B ↓ | **Cuckoo 4-8s-4 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo 4-8-8 Nano ↓** |
 | :--- | :---: | :---: | :---: | :---: |
 | AMI-Cleaned (7 715) | **6,52%** | 6,54% | **7,70%** | 7,73% |
 | Earnings-22-Cleaned-AA (341) | 4,27% | **4,17%** | **5,05%** | 5,07% |
@@ -65,7 +65,7 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 ## Диалоговые корпуса и проверка на 14 языках
 
-| Набор (100% сплит) | 16-bit 2.15B ↓ | **Cuckoo 4-bit SPH 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo 4-bit SPH Nano ↓** |
+| Набор (100% сплит) | 16-bit 2.15B ↓ | **Cuckoo 4-8s-4 2.15B ↓** | 16-bit Nano ↓ | **Cuckoo 4-8-8 Nano ↓** |
 | :--- | :---: | :---: | :---: | :---: |
 | Monsoon-US (382 клипа, WER) | 2,96% | **2,90%** | 3,17% | 3,31% |
 | LIVA Accented (39 реплик, WER) | 9,86% | **9,38%** | 11,30% | 11,54% |
@@ -75,17 +75,16 @@ Cohere Transcribe 2.0 Cuckoo переводит обе версии модели
 
 *Все 4 модели замерены в одинаковых условиях на Apple M1 Max в режиме verbatim с пунктуацией; CER на 28 эталонных клипах 14 языков посчитан к собственному эталону NeMo каждой базовой модели (`tests/samples.json`). Опциональный режим конвертера (`--h64-gptq`, 116 непересекающихся валидационных клипов) поднимает совпадение 2.15B до 25/28 (0,098% CER) и снижает диалоговый WER до 6,61%, но ухудшает деловые звонки Earnings-22 на +0,20 п.п.; поэтому в релиз выпущены полностью data-free контейнеры.*
 
-## Контейнеры весов и готовый бинарный SDK
+## Контейнеры весов и готовый бинарный SDK (Cuckoo Runtime v0.2.3)
 
 | Файл | Базовая модель / назначение | Точный размер | Сжатие | SHA-256 |
 | :--- | :--- | ---: | :---: | :--- |
-| `cohere_transcribe_2_cuckoo.sph` | Cohere Transcribe 2.0 (2.15B) | 1,15 ГБ (1 147 592 951 байт) | 3,74x | `3f7dd210c76ac28e52a19c15dc8001c10671b35c5a1748dcc780ca83e5d24dc1` |
-| `cohere_transcribe_2_nano_cuckoo.sph` | Cohere Transcribe 2.0 Nano (456M) | 288 МБ (288 445 175 байт) | 3,16x | `55d087b38e4f26601f7ffc52c3a16f3262a93f63a9e5efbc9025b25247e66818` |
-| `config.json` | Метаданные Hugging Face и паспорт архитектуры | 1,1 КБ | н/д | см. `SHA256SUMS.txt` |
-| cuckoo-engine-bin-macos-arm64-metal.tar.gz | Готовый бинарный SDK для macOS Apple Silicon (Metal + NEON) | 1,22 МБ (1 218 144 байт) | н/д | `176a3002e3e075f685266c7f9b559d5900d337b3df22b239378ef6cb25021fcb` |
-| cuckoo-engine-bin-linux-x86_64-cuda.tar.gz | Готовый бинарный SDK для Linux x86_64 (NVIDIA CUDA + AVX2) | 8,35 МБ (8 352 848 байт) | н/д | `b34fdcbc53b25b6acc68acb7db515315c5f1f805ca9a46f73bb2d6982b62d486` |
-| cuckoo-engine-bin-linux-x86_64-cpu.tar.gz | Готовый бинарный SDK для Linux x86_64 (Чистый CPU AVX2) | 1,17 МБ (1 171 423 байт) | н/д | `aee308041b9266fab2791509e2771a25002aa7713bdfe4b12f62111c831c6127` |
-
+| `cohere_transcribe_2_cuckoo.sph` | Cohere Transcribe 2.0 (2.15B, Cuckoo 4-8s-4, 4,59 bpw) | 1,15 ГБ (1 147 592 951 байт) | 3,74x | `3f7dd210c76ac28e52a19c15dc8001c10671b35c5a1748dcc780ca83e5d24dc1` |
+| `cohere_transcribe_2_nano_cuckoo.sph` | Cohere Transcribe 2.0 Nano (456M, Cuckoo 4-8-8, 5,06 bpw) | 288 МБ (288 445 175 байт) | 3,16x | `55d087b38e4f26601f7ffc52c3a16f3262a93f63a9e5efbc9025b25247e66818` |
+| `config.json` | Метаданные Hugging Face и `quantization_passport` | 1,5 КБ | н/д | см. `SHA256SUMS.txt` |
+| [cuckoo-engine-bin-macos-arm64-metal.tar.gz](https://github.com/Nondual-Observer/cuckoo-runtime/releases/download/v0.2.3/cuckoo-engine-bin-macos-arm64-metal.tar.gz) | Cuckoo Runtime v0.2.3 SDK macOS arm64 (Metal + NEON, C11 ABI v1.7) | 1,62 МБ (1 615 090 байт) | н/д | `5cfd204e72467f1a56599830b8bb758d53396dd0e04da5797a17b9f1b1df5400` |
+| [cuckoo-engine-bin-linux-x86_64-cuda.tar.gz](https://github.com/Nondual-Observer/cuckoo-runtime/releases/download/v0.2.3/cuckoo-engine-bin-linux-x86_64-cuda.tar.gz) | Cuckoo Runtime v0.2.3 SDK Linux x86_64 CUDA 13.0 static (пакетный GPU) | 33,09 МБ (33 091 219 Б) | н/д | `ff58e1546edfa3caf9c5599f3046673142eeca9ff9d5a326a7296403d05a10fb` |
+| [cuckoo-engine-bin-linux-x86_64-cpu.tar.gz](https://github.com/Nondual-Observer/cuckoo-runtime/releases/download/v0.2.3/cuckoo-engine-bin-linux-x86_64-cpu.tar.gz) | Cuckoo Runtime v0.2.3 SDK Linux x86_64 чистый CPU (AVX-512 VNNI / AVX2) | 1,56 МБ (1 555 174 Б) | н/д | `219daf3da5f44d9e38ea21aa5b32717ea51c15d3e05191677ba797feb3582c7d` |
 ## Готовый бинарный SDK и быстрый старт
 
 - **Apple Silicon (Metal + NEON):** macOS с 8 – 16 ГБ ОЗУ, распакуйте архив cuckoo-engine-bin-macos-arm64-metal.tar.gz в папку репозитория либо укажите путь в переменной `CUCKOO_ENGINE_DIR`.
@@ -105,9 +104,9 @@ python3 verification/verify_repo_integrity.py
 python3 run_cohere.py --self-test
 python3 -O -m unittest discover -s tests -v
 
-# 3. Прямой запуск C++17 CLI без Python (16 кГц моно WAV)
+# 3. Прямой запуск C++17 CLI без Python (16 кГц моно WAV; скоростной режим turbo включён по умолчанию)
 "$CUCKOO_ENGINE_DIR/bin/cuckoo_asr" --model cohere_transcribe_2_nano_cuckoo.sph \
-  --audio sample.wav --backend auto --json
+  --audio sample.wav --json
 
 # 4. Python ctypes SDK без внешних зависимостей (python/cuckoo_engine.py)
 python3 -c '
@@ -133,6 +132,10 @@ python3 eval.py --sph cohere_transcribe_2_cuckoo.sph --splits voxpopuli_aa,earni
 ```
 
 Поддерживаемые 14 языков: английский (en), арабский (ar), вьетнамский (vi), греческий (el), испанский (es), итальянский (it), китайский (zh), корейский (ko), немецкий (de), нидерландский (nl), польский (pl), португальский (pt), французский (fr) и японский (ja), плюс автоопределение языка (auto). Русский язык в базовой модели Cohere отсутствует. Флаг `--mode clean` убирает слова-паразиты, `--mode verbatim` (по умолчанию) сохраняет дословную расшифровку.
+
+- `--turbo` (`compute="turbo"`, **включён по умолчанию**): активирует 5-слойный Conv2d-препроцессор на GPU, матричные блоки половинной точности с накоплением в FP32, переупаковку весов и быстрые целочисленные ядра CPU сразу из коробки.
+- `--strict-fp32` (`compute="strict_fp32"`): эталонный побитовый режим полной точности FP32.
+- `--unload-encoder` и `--print-effective-config` (`s.effective_config()`): выгрузка кодировщика после аудиопрохода или вывод активных флагов в JSON.
 
 ## Содержимое репозитория
 

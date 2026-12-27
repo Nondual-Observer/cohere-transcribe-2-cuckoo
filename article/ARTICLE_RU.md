@@ -1,7 +1,7 @@
-# Cohere Transcribe 2.0 Cuckoo 4-bit SPH: автономные сборки 2.15B и Nano для GPU и чистого CPU
+# Cohere Transcribe 2.0 Cuckoo: автономные сферические сборки (4-8s-4 4.6 bpw и Nano 4-8-8 5.1 bpw)
 
 **Автор:** И. М. Жук ([ORCID 0009-0003-1670-8388](https://orcid.org/0009-0003-1670-8388))  
-**Дата публикации:** 13 декабря 2026 г.  
+**Дата публикации:** 13 декабря 2026 г. (обновлено 27 декабря 2026 г. под Cuckoo Runtime v0.2.3)  
 **Документ:** Основная статья релиза Cohere Transcribe 2.0 Cuckoo (схема data-free сжатия версий 2.15B и Nano 456M, разбор скрытых каналов энкодера, полные тесты Open ASR Leaderboard v1.18.2, диалоговая речь, память и скорость на GPU и CPU)  
 **Спецификация формата:** [SPH_V30_COHERE_SPEC.md](../docs/SPH_V30_COHERE_SPEC.md) · **English Version:** [ARTICLE_EN.md](ARTICLE_EN.md)  
 **Репозитории:** [GitHub](https://github.com/Nondual-Observer/cohere-transcribe-2-cuckoo) · [Hugging Face 2.15B](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-DOT-Cuckoo) · [Hugging Face Nano](https://huggingface.co/Nondual-Observer/Cohere-Transcribe-2.0-Nano-DOT-Cuckoo)  
@@ -19,12 +19,12 @@
 Мы сопоставили все четыре сборки на четырёх практических стендах: NVIDIA Tesla T4 (CUDA), Apple M1 Max GPU (Metal), серверном x86_64 AVX2 Google Colab Intel Xeon 2,0 ГГц (1 физическое ядро, 2 потока) и процессоре ARM64 NEON с SDOT без видеокарты (8 ядер, замер на Apple M1 Max).
 
 - **16-bit (2.15B и Nano):** исходные несжатые модели Cohere Transcribe 2.0 (4,30 ГБ) и Cohere Transcribe 2.0 Nano (0,91 ГБ) в официальном движке Hugging Face transformers 5.27 PyTorch на Tesla T4 (CUDA FP16), Apple M1 Max GPU (MPS FP16/BF16), Intel Xeon (x86_64 CPU BF16) и ARM64 CPU (BF16);
-- **Cuckoo 4-bit SPH 2.15B:** автономный data-free 4-битный контейнер `cohere_transcribe_2_cuckoo.sph` объёмом 1,15 ГБ (в 3,74 раза компактнее 16-bit);
-- **Cuckoo 4-bit SPH Nano:** автономный data-free 4-битный контейнер `cohere_transcribe_2_nano_cuckoo.sph` объёмом 288 МБ (в 3,16 раза компактнее 16-bit).
+- **Cuckoo 4-8s-4 (4.6 bpw) 2.15B:** автономный data-free контейнер `cohere_transcribe_2_cuckoo.sph` объёмом 1,15 ГБ при честной битности 4,59 bpw (в 3,74 раза компактнее 16-bit);
+- **Cuckoo 4-8-8 (5.1 bpw) Nano:** автономный data-free контейнер `cohere_transcribe_2_nano_cuckoo.sph` объёмом 288 МБ при честной битности 5,06 bpw (в 3,16 раза компактнее 16-bit).
 
 **Краткие итоги проверки:**
 
-1. **Экономия памяти и ускорение на GPU для обеих моделей.** На NVIDIA Tesla T4 нативный движок CUDA C++17 сокращает пиковую видеопамять в 3,48 раза для 2.15B и в 2,42 раза для Nano при ускорении в 3,33 и 3,29 раза против официального 16-bit. На Apple M1 Max GPU движок Cuckoo MLX снижает пиковую видеопамять в 3,33 раза для 2.15B и в 3,24 раза для Nano при ускорении в 2,05 и 2,81 раза против 16-bit FP16.
+1. **Экономия памяти и ускорение на GPU для обеих моделей.** В Cuckoo Runtime v0.2.3 (`6ccfdc6`, C11 ABI v1.7) плотный мультиклиповый батчинг GPU на NVIDIA Tesla T4 достигает **95,0x реального времени** для 2.15B (в 1,91 раза быстрее одиночного CUDA-движка 49,7x) и **177,6x реального времени** для Nano (в 2,18 раза быстрее 81,4x) на 5 полных сплитах Open ASR объёмом 17,0 ч (`benchmarks/cohere_open_asr_t4_batched.json`), включая выравнивание слов 10 мс и исправление SentencePiece byte-fallback. В одиночном режиме CUDA снижает пик VRAM в 3,48 раза для 2.15B и в 2,42 раза для Nano. На Apple M1 Max GPU движок снижает пиковую видеопамять в 3,33 и 3,24 раза при ускорении в 2,05 и 2,81 раза против 16-bit FP16.
 2. **Память и скорость на чистом CPU без видеокарты.** Без GPU и без Python чистый C++17 сокращает пиковое ОЗУ на Intel Xeon AVX2 в 3,96 раза для 2.15B и в 4,25 раза для Nano, ускоряя 2.15B в 2,33 раза до реального времени (1,00x) и Nano в 2,00 раза (3,80x); на 8-ядерном ARM64 NEON с SDOT скорость достигает 15,7x для 2.15B и 33,1x для Nano.
 3. **Паритет 2.15B и победа Nano на Open ASR.** По всем 7 открытым сплитам Open ASR Leaderboard v1.18.2 без единого обрыва data-free Cuckoo 2.15B идёт вровень с 16-bit: 4,40% против 4,39% (+0,01 п.п.). На тех же 7 сплитах 288 МБ Cuckoo Nano снижает ошибку на 0,15 п.п. ниже опубликованного 16-bit Nano (5,07% против 5,22%) и обгоняет наш контрольный прогон 16-bit Nano с явным `language=en` на шумном URGENT 2024 (8,70% против 8,94%).
 4. **Живая речь и акценты.** На 3 открытых диалоговых корпусах общим объёмом 15 367 слов Cuckoo 2.15B снижает среднюю ошибку на 0,17 п.п. ниже 16-bit до 6,67% против 6,84% без петель на этой выборке, а Cuckoo Nano удерживает 7,77% против 7,66% у 16-bit Nano и обходит оригинал на интервью CORAAL (8,45% против 8,50%).
@@ -151,9 +151,11 @@ Cuckoo 2.15B снизил среднюю ошибку на 0,17 п.п. отно�
 | Стенд и движок | Модель | Размер файла, ГБ | Холодный старт, с | Пик GPU, ГБ | Скорость (x RT) ↑ |
 | :--- | :--- | :---: | :---: | :---: | :---: |
 | NVIDIA Tesla T4 (официальный 16-bit FP16) | 16-bit 2.15B | 4,30 | 54,26 | 4,89 | 14,9x |
-| NVIDIA Tesla T4 (CUDA C++17) | **Cuckoo 2.15B** | **1,15** | **1,39** | **1,41** | **49,7x** |
+| NVIDIA Tesla T4 (отдельный CUDA C++17) | Cuckoo 4-8s-4 2.15B | 1,15 | 1,39 | 1,41 | 49,7x |
+| NVIDIA Tesla T4 (Cuckoo Runtime v0.2.3 пакетный) | **Cuckoo 4-8s-4 2.15B** | **1,15** | **1,39** | **1,41** | **95,0x** |
 | NVIDIA Tesla T4 (официальный 16-bit FP16) | 16-bit Nano | 0,91 | 2,56 | 1,27 | 24,7x |
-| NVIDIA Tesla T4 (CUDA C++17) | **Cuckoo Nano** | **0,29** | **2,24** | **0,52** | **81,4x** |
+| NVIDIA Tesla T4 (отдельный CUDA C++17) | Cuckoo 4-8-8 Nano | 0,29 | 2,24 | 0,52 | 81,4x |
+| NVIDIA Tesla T4 (Cuckoo Runtime v0.2.3 пакетный) | **Cuckoo 4-8-8 Nano** | **0,29** | **2,24** | **0,52** | **177,6x** |
 | Apple M1 Max GPU (официальный 16-bit FP16) | 16-bit 2.15B | 4,30 | 2,02 | 5,17 | 20,8x |
 | Apple M1 Max GPU (официальный 16-bit BF16) | 16-bit 2.15B | 4,30 | 4,72 | 5,17 | 9,35x |
 | Apple M1 Max GPU (MLX Metal) | **Cuckoo 2.15B** | **1,15** | **0,92** | **1,55** | **42,7x** |
