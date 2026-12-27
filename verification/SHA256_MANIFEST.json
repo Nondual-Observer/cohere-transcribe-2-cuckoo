@@ -23,11 +23,11 @@
       "size_bytes": 1022
     },
     "README.md": {
-      "sha256": "34d70db0d47a9cf355b3105fdc8c29e06ccf6e09ec3fffdbf29203f040cd0b41",
+      "sha256": "9f5faf7723bb35dc516e28876a1d4f8a685796a7728d128e5609371a7349897c",
       "size_bytes": 18293
     },
     "README_RU.md": {
-      "sha256": "b196fb950e145d1620e3e51515f142c0915283264a535f006860d054ea10e421",
+      "sha256": "0d93fb7d9c32d7fc3aee649ad2b7d01e5052984f014dd4ef00ed3df7dfb1ad5e",
       "size_bytes": 23429
     },
     "THIRD_PARTY_LICENSES/APACHE-2.0-UPSTREAM.txt": {
@@ -47,8 +47,8 @@
       "size_bytes": 8389
     },
     "benchmarks/cuda130_certification_v023.json": {
-      "sha256": "e4835d2f4a43ea474d2d6381b6a645f25681a96f44b54943d4edaa817be1aade",
-      "size_bytes": 2392
+      "sha256": "9acd239e6045e23831fba69fee7edd8d193f3887058319ca658d3194931fff09",
+      "size_bytes": 2540
     },
     "cards/card_cohere_cuckoo_01_specs_en.png": {
       "sha256": "73d5ef649caa702de46851cde5b6ab4848e12d35b1973f9029a6857b795221e4",
